@@ -480,6 +480,8 @@ function setupUpdater(){
     up.on('error',e=>{log('upd: ошибка '+(e&&e.message||e));updaterSend({state:'error',message:String(e&&e.message||e).slice(0,200)})});
     updaterReady=true;
     setTimeout(()=>{up.checkForUpdates().catch(e=>log('upd: check '+((e&&e.message)||e)))},4000);
+    // плюс перепроверка раз в 6 часов — на случай, если плеер не закрывают сутками
+    setInterval(()=>{up.checkForUpdates().catch(e=>log('upd: check '+((e&&e.message)||e)))},6*60*60*1000);
     log('upd: обновления включены, версия '+app.getVersion());
   }catch(e){log('upd: setup '+((e&&e.message)||e))}
 }

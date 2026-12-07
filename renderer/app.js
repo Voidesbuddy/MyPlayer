@@ -121,14 +121,43 @@ $('rmenu').onclick=function(e){var b=e.target.closest('[data-r]');if(!b)return;v
 $('s-tray').onchange=function(){S.tray=this.checked;saveS();applyS()};
 // ---- обновления ----
 var updReadyVer='';
+// ---- плашка обновления ----
+function updPlate(state,pct,version){
+ var el=$('upd');if(!el)return;
+ el.hidden=false;
+ var wrap=$('updWrap'),bar=$('updBar'),go=$('updGo');
+ if(go)go.hidden=(state!=='downloaded');
+ if(wrap)wrap.hidden=(state==='downloaded');
+ if(state==='downloaded'){
+  $('updT').textContent='Обновление '+version+' готово';
+  $('updM').textContent='Перезапустите плеер, чтобы применить';
+  if(go)go.textContent='Перезапустить';
+ }else{
+  $('updT').textContent='Доступно обновление'+(version?' '+version:'');
+  $('updM').textContent='Скачиваю в фоне — можно продолжать слушать';
+  if(bar)bar.style.width=Math.max(0,Math.min(100,pct||0))+'%';
+ }
+}
+function updPlateHide(){var el=$('upd');if(el)el.hidden=true}
+if($('updX'))$('updX').onclick=updPlateHide;
+if($('updGo'))$('updGo').onclick=function(){
+ if(!window.api||!window.api.installUpdate){flash('Обновление можно поставить только в установленной версии');return}
+ flash('Перезапускаюсь для установки обновления…');
+ window.api.installUpdate();
+};
 if(window.api&&window.api.onUpdateState)window.api.onUpdateState(function(s){
  if(!s)return;
- if(s.state==='available')flash('Доступно обновление '+s.version+' — скачиваю…');
- else if(s.state==='downloading'&&s.pct!==undefined&&s.pct%25===0)flash('Обновление: '+s.pct+'%');
+ if(s.state==='available'){
+   updReadyVer=s.version||updReadyVer;
+   updPlate('available',0,s.version);
+   flash('Доступно обновление '+s.version+' — скачиваю…');
+ }
+ else if(s.state==='downloading')updPlate('downloading',s.pct,s.version||updReadyVer);
  else if(s.state==='downloaded'){
-   updReadyVer=s.version||'';
+   updReadyVer=s.version||updReadyVer;
    var b=$('s-upd');if(b)b.textContent='Перезапустить';
-   flash('Обновление '+updReadyVer+' готово — нажмите «Перезапустить» в настройках');
+   updPlate('downloaded',100,updReadyVer);
+   flash('Обновление '+updReadyVer+' готово — плашка сверху');
  }else if(s.state==='none')flash('У вас последняя версия');
  else if(s.state==='error')flash('Не удалось проверить обновления');
 });

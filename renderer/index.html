@@ -92,6 +92,18 @@ input[type=range]::-moz-range-thumb{width:9px;height:9px;border:0;border-radius:
 #sfl button{border:0;border-radius:10px;background:rgba(255,255,255,.16);color:#fff;padding:7px 15px;font:inherit;font-size:12px;font-weight:600;cursor:pointer}
 #sfl button:hover{background:rgba(255,255,255,.26)}
 #sfl #sflretry{background:var(--fire,var(--red))}
+/* плашка обновления */
+#upd{position:fixed;top:14px;left:50%;transform:translateX(-50%);z-index:70;display:flex;align-items:center;gap:12px;max-width:min(600px,94vw);padding:10px 14px;border-radius:16px;background:linear-gradient(135deg,rgba(255,255,255,.16),rgba(255,255,255,.07));border:1px solid rgba(255,255,255,.2);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);box-shadow:0 14px 40px rgba(0,0,0,.45);animation:updIn .35s cubic-bezier(.2,.7,.2,1) both}
+@keyframes updIn{from{opacity:0;transform:translateX(-50%) translateY(-14px)}}
+#upd .ui{font-size:18px;line-height:1;color:var(--fire,var(--red))}
+#upd .ut{display:flex;flex-direction:column;min-width:0}
+#upd .ut b{font-size:13px;font-weight:700}
+#upd .ut span{font-size:11px;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#upd .up{width:90px;height:4px;border-radius:4px;background:rgba(255,255,255,.18);overflow:hidden;flex:none}
+#upd .up i{display:block;height:100%;width:0;background:var(--fire,var(--red));transition:width .3s}
+#upd #updGo{border:0;border-radius:10px;padding:7px 14px;font:inherit;font-size:12px;font-weight:600;cursor:pointer;background:var(--fire,var(--red));color:#fff;white-space:nowrap}
+#upd #updX{border:0;background:none;color:var(--dim);padding:4px 6px;font-size:13px;cursor:pointer}
+#upd #updX:hover{color:#fff}
 .lh{font-size:13px;color:var(--dim);display:flex;gap:8px;align-items:center}
 .lh i{font-style:normal;font-size:8px;background:rgba(255,255,255,.18);padding:2px 5px;border-radius:5px}
 .lh .nudge{margin-left:auto;display:flex;gap:4px;align-items:center;font-size:11px}
@@ -193,6 +205,7 @@ body.no-cover #cvi{display:none}
 </head>
 <body>
 <div id="bgw"><div id="bg"></div></div><div id="glow"></div><div id="tst"></div><canvas id="snow"></canvas>
+<div id="upd" hidden><span class="ui">⬆</span><div class="ut"><b id="updT">Доступно обновление</b><span id="updM">Скачиваю…</span></div><div class="up" id="updWrap"><i id="updBar"></i></div><button id="updGo" hidden>Перезапустить</button><button id="updX" class="ux" aria-label="Скрыть">✕</button></div>
 <main class="app" id="app">
  <section class="left">
   <div class="card search"><svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="rgba(255,255,255,.6)" stroke-width="2"><circle cx="8" cy="8" r="6"/><path d="M13 13l5 5"/></svg><input id="q" placeholder="Песня или исполнитель" autocomplete="off" aria-label="Поиск"><button id="fileB">Свой файл</button><button id="libB" aria-label="Библиотека">♥</button><button id="gear" aria-label="Настройки">⚙</button></div>
