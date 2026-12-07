@@ -372,25 +372,63 @@ $('q').onkeydown=function(e){if(e.key==='Escape')$('res').classList.remove('open
 $('q').onfocus=function(){panel()};$('libB').onclick=function(){view='f';openPl=null;panel()};
 // ---- панель: поиск / избранное / плейлисты ----
 function rows(a,src,rm){return a.map(function(t,i){return'<div class="it'+(cur&&cur.vid===t.vid?' cur':'')+'" data-s="'+src+'" data-i="'+i+'"><img src="'+esc(t.th)+'" alt=""><div><b>'+esc(t.tt)+'</b><span>'+esc(t.art)+(t.dur?' · '+fmt(t.dur):'')+'</span></div>'+(rm?'<u data-x="'+i+'" title="Убрать">✕</u>':'')+'</div>'}).join('')}
-function panel(){var r=$('res');r.classList.add('open');var h='<div class="tabs">'+[['s','Поиск'],['r','Для вас'],['f','♥ Избранное'],['p','Плейлисты']].map(function(x){return'<b data-v="'+x[0]+'" class="'+(view===x[0]?'on':'')+'">'+x[1]+'</b>'}).join('')+'</div>';
+// ---- очередь: свой список с действиями ----
+function queueRows(){
+ if(!Q.length)return '<div class="msg">Очередь пуста. Запустите трек из поиска, избранного или плейлиста.</div>';
+ var h='<div class="qh">Треков: '+Q.length+(repeatMode===1?' · повтор всей очереди':'')+(shuffle?' · перемешивание':'')+'</div>';
+ return h+Q.map(function(t,i){
+  return '<div class="it'+(i===qi?' cur':'')+'" data-s="q" data-i="'+i+'">'+
+   '<img src="'+esc(t.th)+'" alt=""><div><b>'+esc(t.tt)+'</b><span>'+esc(t.art)+(t.dur?' · '+fmt(t.dur):'')+'</span></div>'+
+   (i!==qi?'<u data-qn="'+i+'" title="Играть следующим">↑</u>':'')+
+   '<u data-qx="'+i+'" title="Убрать из очереди">✕</u></div>';
+ }).join('');
+}
+function qRemove(i){
+ if(i<0||i>=Q.length)return;
+ var was=Q[i];
+ Q.splice(i,1);
+ if(i<qi)qi--;else if(i===qi&&qi>=Q.length)qi=Q.length-1;
+ resetPlayed();
+ if(view==='q')panel();
+ flash('Убрано из очереди: '+(was&&was.tt||''));
+}
+function qNextUp(i){
+ if(i<0||i>=Q.length||i===qi)return;
+ var it=Q.splice(i,1)[0];
+ if(i<qi)qi--;
+ Q.splice(Math.min(qi+1,Q.length),0,it);
+ resetPlayed();
+ if(view==='q')panel();
+ flash('Следующим: '+(it&&it.tt||''));
+}
+function panel(){var r=$('res');r.classList.add('open');var h='<div class="tabs">'+[['s','Поиск'],['r','Для вас'],['f','♥ Избранное'],['p','Плейлисты'],['q','Очередь']].map(function(x){return'<b data-v="'+x[0]+'" class="'+(view===x[0]?'on':'')+'">'+x[1]+'</b>'}).join('')+'</div>';
  if(view==='s')h+=sMsg?'<div class="msg">'+sMsg+'</div>':rows(Sr,'s');
  else if(view==='r')h+='<div class="np"><button data-wave="1">Моя волна ▶</button><button data-rec="1">Обновить</button></div>'+(Recs.length?rows(Recs,'r'):'<div class="msg">'+esc(recMsg||'Слушайте треки — подберу похожие по звучанию')+'</div>');
  else if(view==='f')h+=fav.length?rows(fav,'f',1):'<div class="msg">Здесь будут любимые треки. Нажмите ☆ у играющего трека.</div>';
+ else if(view==='q')h+=queueRows();
  else if(openPl&&pls[openPl])h+='<div class="it" data-back="1"><div><b>← Все плейлисты</b><span>'+esc(openPl)+' · '+pls[openPl].length+' тр.</span></div><u data-del="1">Удалить</u></div>'+(pls[openPl].length?rows(pls[openPl],'p',1):'<div class="msg">Плейлист пуст. Добавляйте треки кнопкой + у плеера.</div>');
  else h+=Object.keys(pls).map(function(n){return'<div class="it" data-p="'+esc(n)+'"><div><b>'+esc(n)+'</b><span>'+pls[n].length+' тр.</span></div></div>'}).join('')+'<div class="np"><input id="npn" placeholder="Новый плейлист" maxlength="40"><button id="npb">Создать</button></div>';
- r.innerHTML=h;console.log('[DEBUG] panel render, view:',view,'html len:',h.length);}
+ r.innerHTML=h;}
 function mkPl(v){var n=(v||'').trim().slice(0,40);if(!n)return null;if(!pls[n])pls[n]=[];sv('pls',pls);return n}
 $('res').onkeydown=function(e){if(e.key==='Enter'&&e.target.id==='npn'){mkPl(e.target.value);panel()}};
-$('res').onclick=function(e){console.log('[DEBUG] click on res, target:',e.target&&e.target.className,e.target&&e.target.tagName);var t=e.target,v=t.closest('[data-v]');
+$('res').onclick=function(e){var t=e.target,v=t.closest('[data-v]');
  if(v){view=v.dataset.v;openPl=null;if(view==='r'&&!Recs.length){recRefresh();return}panel();return}
  if(t.closest('[data-rec]')){recRefresh();return}
  if(t.closest('[data-wave]')){startWave();return}
  if(t.closest('#npb')){mkPl($('npn').value);panel();return}
  if(t.closest('[data-del]')){delete pls[openPl];sv('pls',pls);openPl=null;panel();return}
  if(t.closest('[data-back]')){openPl=null;panel();return}
+ var qn=t.closest('[data-qn]');if(qn){qNextUp(+qn.dataset.qn);return}
+ var qx=t.closest('[data-qx]');if(qx){qRemove(+qx.dataset.qx);return}
  var x=t.closest('[data-x]');if(x){if(view==='f'){fav.splice(+x.dataset.x,1);sv('fav',fav)}else{pls[openPl].splice(+x.dataset.x,1);sv('pls',pls)}panel();favUI();return}
  var p=t.closest('[data-p]');if(p){openPl=p.dataset.p;panel();return}
- var it=t.closest('.it[data-i]');if(it){console.log('[DEBUG] click track, src:',it.dataset.s,'index:',it.dataset.i);var s=it.dataset.s;Q=(s==='s'?Sr:s==='r'?Recs:s==='f'?fav:pls[openPl]).slice();playQ(+it.dataset.i);$('res').classList.remove('open')}};
+ var it=t.closest('.it[data-i]');
+ if(it){
+  var s=it.dataset.s,i=+it.dataset.i;
+  if(s==='q'){if(Q[i])playQ(i)}                     // очередь уже в Q — не копируем
+  else{Q=(s==='s'?Sr:s==='r'?Recs:s==='f'?fav:pls[openPl]).slice();playQ(i)}
+  $('res').classList.remove('open');
+ }};
 document.addEventListener('click',function(e){var p=e.composedPath();if(p.indexOf($('res'))<0&&p.indexOf($('q').parentNode)<0)$('res').classList.remove('open');if(p.indexOf($('pm'))<0&&p.indexOf($('more'))<0)$('pm').hidden=true;if(p.indexOf($('rmenu'))<0&&p.indexOf($('rate'))<0)$('rmenu').hidden=true});
 function isFavVid(vid){return !!vid&&fav.some(function(t){return t.vid===vid})}
 function isFav(){return !!(cur&&cur.vid&&isFavVid(cur.vid))}
