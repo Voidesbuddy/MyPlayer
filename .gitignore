@@ -15,6 +15,8 @@ _*.mjs
 _*.js
 _*.png
 _chk2/
+_*-data/
+_*_data/
 
 # Временная распаковка PyInstaller от yt-dlp
 bin/_tmp/
