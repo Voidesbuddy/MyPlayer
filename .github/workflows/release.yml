@@ -9,6 +9,11 @@ on:
 permissions:
   contents: write
 
+# один тег — одна сборка: два параллельных прогона не должны писать в один релиз
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
   windows:
     runs-on: windows-latest
