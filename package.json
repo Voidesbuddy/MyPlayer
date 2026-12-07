@@ -1,0 +1,67 @@
+{
+  "name": "my-player",
+  "version": "1.1.0",
+  "description": "Мой плеер",
+  "author": "MyPlayer",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "pack": "electron-packager . MyPlayer --platform=win32 --arch=x64 --out=dist --overwrite --ignore=\"^/dist\"",
+    "dist": "electron-builder --win nsis"
+  },
+  "devDependencies": {
+    "@electron/packager": "^18.3.6",
+    "electron": "^33.2.0",
+    "electron-builder": "^26.18.0"
+  },
+  "build": {
+    "appId": "com.myplayer.app",
+    "productName": "MyPlayer",
+    "directories": {
+      "output": "release",
+      "buildResources": "build"
+    },
+    "files": [
+      "main.js",
+      "preload.js",
+      "renderer/**/*"
+    ],
+    "extraResources": [
+      {
+        "from": "build/icon.png",
+        "to": "icon.png"
+      },
+      {
+        "from": "bin/yt-dlp.exe",
+        "to": "yt-dlp.exe"
+      }
+    ],
+    "asar": true,
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "build/icon.png"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Мой плеер",
+      "artifactName": "MyPlayer-Setup-${version}.exe"
+    },
+    "portable": {
+      "artifactName": "MyPlayer-Portable-${version}.exe"
+    }
+  },
+  "dependencies": {
+    "discord-rpc": "^4.0.1"
+  }
+}
