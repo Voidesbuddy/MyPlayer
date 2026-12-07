@@ -13,5 +13,7 @@ contextBridge.exposeInMainWorld('api',{
   minimize:()=>ipcRenderer.invoke('win-minimize'),
   hide:()=>ipcRenderer.invoke('win-hide'),
   allowCapture:()=>ipcRenderer.invoke('allow-capture'),
+  ytdlpStatus:()=>ipcRenderer.invoke('ytdlp-status'),
+  onYtdlpProgress:cb=>ipcRenderer.on('ytdlp-progress',(e,p)=>{if(cb)cb(p)}),
   onOpenSettings:cb=>ipcRenderer.on('open-settings',()=>{if(cb)cb()})
 });

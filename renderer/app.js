@@ -99,6 +99,12 @@ $('s-tray').onchange=function(){S.tray=this.checked;saveS();applyS()};
 $('s-login').onchange=function(){S.login=this.checked;saveS();applyS()};
 $('s-reset').onclick=function(){S=Object.assign({},DEF);saveS();applyS();fillS()};
 if(window.api&&window.api.onOpenSettings)window.api.onOpenSettings(function(){$('stg').hidden=false;fillS()});
+// Первый запуск: пока качается yt-dlp, показываем прогресс и не даём сторожу сдаться
+if(window.api&&window.api.onYtdlpProgress)window.api.onYtdlpProgress(function(p){
+ var tx=$('ldt');
+ if(tx&&loading&&p&&!p.done)tx.textContent='Первый запуск: скачиваю yt-dlp… '+(p.pct?p.pct+'%':((p.mb||0)+' МБ'));
+ if(loading)armStall(audioSeq,(p&&p.done)?STALL_GIVE:45000,STALL_HINT);
+});
 applyS();
 if(window.api&&window.api.getLogin){window.api.getLogin().then(function(v){if(!!v!==!!S.login){S.login=!!v;saveS();fillS()}}).catch(function(){})}
 // ---- история прослушивания и рекомендации ----
@@ -397,6 +403,7 @@ function streamFail(kind){
  else if(kind==='unavailable'){title='Трек недоступен';msg='Возможно, он удалён или закрыт для встраивания.'}
  else if(kind==='badid'){title='Некорректная ссылка';msg='Выберите трек из поиска заново.'}
  else if(kind==='extract'){title='Не удалось разобрать поток';msg='Попробуйте встроенный плеер или обновите yt-dlp.'}
+ else if(kind==='nodlp'){title='Не удалось получить yt-dlp';msg='Без него остаётся только встроенный плеер. Проверьте интернет и нажмите «Повторить».'}
  else if(kind==='bot'){msg='Сервис считает соединение подозрительным. Выключите VPN или прокси и попробуйте снова.'}
  else if(kind==='network'){msg='Нет связи с сервисом. Проверьте интернет, выключите VPN или прокси и попробуйте снова.'}
  else if(kind==='timeout'){msg='Сервис не ответил вовремя. Выключите VPN или прокси и попробуйте снова.'}

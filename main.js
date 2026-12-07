@@ -289,9 +289,61 @@ ipcMain.handle('rpc',async(_,p)=>{
     return true;
   }catch(e){log('rpc handler error: '+(e&&e.message||e));return false}
 });
-const bundledYt=app.isPackaged?path.join(process.resourcesPath,'yt-dlp.exe'):path.join(__dirname,'bin','yt-dlp.exe');
-const YTDLP_PATHS=[bundledYt,path.join(process.env.APPDATA||'','Python','Python313','Scripts','yt-dlp.exe'),path.join(process.env.APPDATA||'','Python','Scripts','yt-dlp.exe'),'yt-dlp'];
-function ytDlpCmd(){for(const p of YTDLP_PATHS){try{fs.accessSync(p,fs.constants.X_OK);return p}catch(e){}}return YTDLP_PATHS[YTDLP_PATHS.length-1];}
+// ---- yt-dlp: не носим в установщике, скачиваем при первом запуске в userData ----
+const YTDLP_URL='https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp.exe';
+let ytdlpPath=null,ytdlpJob=null;
+function ytdlpCandidates(){
+  return [
+    path.join(app.getPath('userData'),'bin','yt-dlp.exe'),                                        // скачанный
+    app.isPackaged?path.join(process.resourcesPath,'yt-dlp.exe'):path.join(__dirname,'bin','yt-dlp.exe'), // если всё-таки положили рядом
+    path.join(process.env.APPDATA||'','Python','Python313','Scripts','yt-dlp.exe'),               // системный из Python
+    path.join(process.env.APPDATA||'','Python','Scripts','yt-dlp.exe'),
+    'yt-dlp'                                                                                       // из PATH
+  ];
+}
+function findYtdlp(){
+  for(const p of ytdlpCandidates()){try{fs.accessSync(p,fs.constants.X_OK);return p}catch(e){}}
+  return null;
+}
+function ytdlpSend(msg){try{if(win&&!win.isDestroyed())win.webContents.send('ytdlp-progress',msg)}catch(e){}}
+async function ensureYtdlp(){
+  if(ytdlpPath&&fs.existsSync(ytdlpPath))return ytdlpPath;
+  const found=findYtdlp();
+  if(found){ytdlpPath=found;log('yt-dlp найден: '+found);return found}
+  if(ytdlpJob)return ytdlpJob;
+  ytdlpJob=(async()=>{
+    const dst=path.join(app.getPath('userData'),'bin','yt-dlp.exe');
+    const part=dst+'.part';
+    fs.mkdirSync(path.dirname(dst),{recursive:true});
+    log('yt-dlp скачиваю: '+YTDLP_URL);
+    ytdlpSend({pct:0,phase:'start'});
+    const r=await fetch(YTDLP_URL,{redirect:'follow',signal:AbortSignal.timeout(180000)});
+    if(!r.ok)throw new Error('HTTP '+r.status);
+    const total=Number(r.headers.get('content-length'))||0;
+    const chunks=[];let got=0,last=0;
+    for await(const ch of r.body){
+      chunks.push(ch);got+=ch.length;
+      const now=Date.now();
+      if(now-last>300){last=now;ytdlpSend({pct:total?Math.round(got/total*100):0,mb:+(got/1048576).toFixed(1)})}
+    }
+    const buf=Buffer.concat(chunks);
+    if(buf.length<1024*1024)throw new Error('файл слишком мал: '+buf.length+' Б');
+    fs.writeFileSync(part,buf);
+    fs.renameSync(part,dst);          // появляется целиком, без полузаписанных файлов
+    ytdlpPath=dst;
+    log('yt-dlp скачан: '+buf.length+' Б');
+    ytdlpSend({pct:100,done:true});
+    return dst;
+  })();
+  try{return await ytdlpJob}
+  catch(e){
+    log('yt-dlp скачать не удалось: '+(e&&e.message||e));
+    try{fs.unlinkSync(path.join(app.getPath('userData'),'bin','yt-dlp.exe.part'))}catch(x){}
+    ytdlpJob=null;                     // следующая попытка — заново
+    return null;
+  }
+}
+ipcMain.handle('ytdlp-status',()=>({ready:!!findYtdlp(),path:ytdlpPath||''}));
 function pickTmp(){
   const os=require('os');
   const cands=[path.join(app.getPath('userData'),'ytdlp-tmp'),path.join(process.env.LOCALAPPDATA||'','MyPlayer','ytdlp-tmp'),path.join(os.tmpdir(),'MyPlayer-ytdlp')];
@@ -317,7 +369,8 @@ const YTDLP_TIMEOUT=18000;
 ipcMain.handle('yt-audio',async(_,vid)=>{
   const id=String(vid||'');
   if(!/^[A-Za-z0-9_-]{5,20}$/.test(id))return {error:'badid'};
-  const bin=ytDlpCmd();
+  const bin=await ensureYtdlp();
+  if(!bin)return {error:'nodlp'};
   const tmp=pickTmp();
   const env=Object.assign({},process.env,{TEMP:tmp,TMP:tmp,TMPDIR:tmp});
   const t0=Date.now();
