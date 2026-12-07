@@ -3,14 +3,36 @@ var $=function(i){return document.getElementById(i)},au=$('au');
 function ld(n,d){try{return JSON.parse(localStorage.getItem(n))||d}catch(e){return d}}
 function sv(n,v){try{localStorage.setItem(n,JSON.stringify(v))}catch(e){}}
 var fav=ld('fav',[]),pls=ld('pls',{}),Sr=[],Q=[],qi=-1,cur=null,mode='',L=[],plain=false,offs=0,act=-1,seq=0,view='s',openPl=null,sMsg='Введите название песни или исполнителя',
- yt=null,ytS=-1,pend=null,bpm=120,beatOff=0,pu=0,avgB=0,ac=[210,30,45],acHue=350,ctx,an,fd,an2,fd2,loopOn=false,taps=[],audioSeq=0,lastSwitch=0,loading=false,stallT1=0,stallT2=0,startedSeq=-1,pendingKind='';
+ yt=null,ytS=-1,pend=null,bpm=120,beatOff=0,pu=0,avgB=0,ac=[210,30,45],acHue=350,ctx,an,fd,an2,fd2,loopOn=false,taps=[],audioSeq=0,lastSwitch=0,loading=false,stallT1=0,stallT2=0,startedSeq=-1,pendingKind='',
+ repeatMode=0,shuffle=false,played={},playedFor=null;
+function resetPlayed(){played={};playedFor=Q}
+// Следующий индекс: с перемешиванием берём случайный непрослушанный,
+// без него — по порядку. Повтор всей очереди включается в конце.
+function nextIndex(){
+ if(!Q.length)return -1;
+ if(playedFor!==Q)resetPlayed();
+ if(Q.length===1)return (shuffle||repeatMode===1)?0:-1;
+ if(shuffle){
+  played[qi]=1;
+  var pool=[],i;
+  for(i=0;i<Q.length;i++)if(!played[i]&&i!==qi)pool.push(i);
+  if(!pool.length){
+   if(repeatMode!==1)return -1;
+   for(i=0;i<Q.length;i++)if(i!==qi)pool.push(i);
+   if(!pool.length)return qi;
+  }
+  return pool[Math.floor(Math.random()*pool.length)];
+ }
+ if(qi+1<Q.length)return qi+1;
+ return repeatMode===1?0:-1;
+}
 var bars=$('bars');for(var i=0;i<26;i++)bars.appendChild(document.createElement('i'));
 function esc(t){return String(t).replace(/[&<>"]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})}
 function fmt(s){s=Math.max(0,Math.floor(s||0));return Math.floor(s/60)+':'+String(s%60).padStart(2,'0')}
 function flash(m){var d=$('tst');d.textContent=m;d.style.opacity=1;d.style.transform='translateX(-50%) translateY(0)';clearTimeout(flash.t);flash.t=setTimeout(function(){d.style.opacity=0;d.style.transform='translateX(-50%) translateY(8px)'},2800)}
 function mini(t){return{vid:t.vid,tt:t.tt,art:t.art,img:t.img,th:t.th,dur:t.dur}}
 // ---- настройки ----
-var DEF={blur:5,size:100,vol:70,autoaccent:true,accent:'#ff3b4e',cover:true,fx:true,viz:true,snow:true,smooth:true,anim:true,next:true,tray:true,login:false,rec:true,autorec:true,rpc:true,rpccover:true,speed:1,preservePitch:false,views:true};
+var DEF={blur:5,size:100,vol:70,autoaccent:true,accent:'#ff3b4e',cover:true,fx:true,viz:true,snow:true,smooth:true,anim:true,next:true,tray:true,login:false,rec:true,autorec:true,rpc:true,rpccover:true,speed:1,preservePitch:false,views:true,shuffle:false,repeat:0};
 var S=Object.assign({},DEF,ld('settings',{}));
 if(!S.rpcMigrated){S.rpc=true;S.rpcMigrated=true;try{sv('settings',S)}catch(e){}}
 function saveS(){sv('settings',S)}
@@ -107,6 +129,22 @@ if(window.api&&window.api.onYtdlpProgress)window.api.onYtdlpProgress(function(p)
 });
 applyS();
 if(window.api&&window.api.getLogin){window.api.getLogin().then(function(v){if(!!v!==!!S.login){S.login=!!v;saveS();fillS()}}).catch(function(){})}
+// ---- перемешивание и повтор очереди ----
+shuffle=!!S.shuffle;repeatMode=Math.max(0,Math.min(2,+S.repeat||0));
+var REP_LABEL=['Повтор выключен','Повтор всей очереди','Повтор одного трека'];
+function repaintModes(){
+ var b=$('shuf');if(b){b.classList.toggle('on',shuffle);b.title=shuffle?'Перемешивание включено':'Перемешать очередь'}
+ var r=$('rep');
+ if(r){r.textContent=repeatMode===2?'↻1':'↻';r.classList.toggle('on',repeatMode>0);r.title=REP_LABEL[repeatMode]}
+}
+$('shuf').onclick=function(){
+ shuffle=!shuffle;S.shuffle=shuffle;saveS();resetPlayed();repaintModes();
+ flash(shuffle?'Перемешивание включено':'Перемешивание выключено');
+};
+$('rep').onclick=function(){
+ repeatMode=(repeatMode+1)%3;S.repeat=repeatMode;saveS();resetPlayed();repaintModes();
+ flash(REP_LABEL[repeatMode]);
+};
 // ---- история прослушивания и рекомендации ----
 var Recs=[],recMsg='';
 function addHist(t){if(!t||!t.vid)return;var h=ld('hist',[]);var i=-1;for(var k=0;k<h.length;k++)if(h[k].vid===t.vid){i=k;break}
@@ -484,23 +522,27 @@ function mk(){if(yt)return;yt=new YT.Player('yt',{width:'100%',height:'100%',vid
  onReady:function(){yt.setVolume(+$('vol').value);applyRate();yt.playVideo()},
  onStateChange:function(e){ytS=e.data;icon();rpcPush(true);if(ytS===1)markStarted();if(ytS===0&&mode==='yt'){markDone();autoNext()}},
  onError:function(){flash('Этот трек нельзя встроить, включаю следующий');setTimeout(nextQ,1000)}}})}
-function nextQ(){if((mode==='yt'||mode==='yt-audio')&&Q.length>1)playQ((qi+1)%Q.length)}
+function nextQ(){
+ var ni=nextIndex();
+ if(ni>=0){playQ(ni);return}
+ if(Q.length>1){resetPlayed();playQ(shuffle?Math.floor(Math.random()*Q.length):0)}
+}
 function autoNext(){
  if(!S.next)return;
- if(qi>=Q.length-1){
-  if(!S.autorec)return;
-  function go(list){
+ // повтор одного трека: просто начинаем его заново, не пересоздавая запись в истории
+ if(repeatMode===2){seek(0);if(mode==='yt'){try{yt.playVideo()}catch(e){}}else au.play().catch(function(){});return}
+ var ni=nextIndex();
+ if(ni>=0){playQ(ni);return}
+ if(!S.autorec)return;
+ function go(list){
    if(!list||!list.length)return;
    Q=Q.concat(list);
    if(qi+1<Q.length)playQ(qi+1);
-  }
-  vibeRecs(function(list){
-   if(list.length)go(list);
-   else generateRecs(go);
-  });
-  return;
  }
- nextQ();
+ vibeRecs(function(list){
+  if(list.length)go(list);
+  else generateRecs(go);
+ });
 }
 // ---- свой файл ----
 $('fileB').onclick=function(){$('fa').click()};$('fa').onchange=function(e){handle(e.target.files)};
@@ -621,5 +663,5 @@ document.addEventListener('pointerdown',function(e){
  b.appendChild(d);setTimeout(function(){try{d.remove()}catch(x){}},520);
 },{passive:true});
 histStat();
-favUI();fireRender();
+favUI();fireRender();repaintModes();
 })();
