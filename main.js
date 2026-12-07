@@ -10,6 +10,11 @@ const ICON=(()=>{
   try{const p=path.join(process.resourcesPath||'','icon.png');if(app.isPackaged&&fs.existsSync(p))return p}catch(e){}
   return path.join(root,'icon.png');
 })();
+// Имя приложения берётся из productName, но папку данных намеренно фиксируем:
+// раньше она выводилась из package.json "name" (my-player). Если оставить как есть,
+// то после появления productName она бы «переехала» и у всех пользователей
+// пропала бы библиотека. Теперь путь закреплён явно и от имени не зависит.
+app.setPath('userData',path.join(app.getPath('appData'),'my-player'));
 let win=null,tray=null,quitting=false,trayMode=true;
 // Захват экрана и системного звука разрешается только сразу после явного
 // запроса рендерера (кнопка «Бит»), а не любому кадру в окне.
@@ -33,6 +38,7 @@ process.on('uncaughtException',e=>{
 process.on('unhandledRejection',e=>{log('REJECT '+(e&&e.stack||e))});
 log('=== start packaged='+app.isPackaged+' pid='+process.pid+' argv='+process.argv.slice(0,4).join(' '));
 
+const APP_PORT=47321;
 function serve(port,cb){
   const s=http.createServer((req,res)=>{
     let p=req.url.split('?')[0];if(p==='/')p='/index.html';
@@ -41,15 +47,22 @@ function serve(port,cb){
     fs.readFile(f,(e,d)=>{if(e){res.writeHead(404);return res.end();}
       res.writeHead(200,{'Content-Type':types[path.extname(f)]||'application/octet-stream'});res.end(d);});
   });
+  let tries=0;
+  const die=msg=>{try{dialog.showErrorBox('Мой плеер',msg)}catch(x){}app.quit()};
   s.on('error',e=>{
     log('serve error '+e.code+' port '+port);
     try{s.close()}catch(x){}
     if(e.code==='EADDRINUSE'){
-      if(port!==0&&port<47420){serve(port+1,cb);return}
-      if(port!==0){log('fallback to random port');serve(0,cb);return}
+      // Порт мог остаться за только что закрытым экземпляром — пробуем ещё раз.
+      // Но НИКОГДА не переезжаем на другой порт: от порта зависит origin, а с ним
+      // localStorage — избранное, плейлисты, история и настройки.
+      if(tries++<12){setTimeout(()=>{try{serve(port,cb)}catch(x){}},400);return}
+      die('Похоже, «Мой плеер» уже запущен.\n\n'+
+          'Закройте другое окно плеера (или завершите его через трей) и запустите снова.\n\n'+
+          'Ваша библиотека не пострадала.');
+      return;
     }
-    try{dialog.showErrorBox('Мой плеер','Не удалось запустить локальный сервер: '+e.message)}catch(x){}
-    app.quit();
+    die('Не удалось запустить локальный сервер: '+e.message);
   });
   s.listen(port,'127.0.0.1',()=>{const ap=s.address().port;log('serve listening on '+ap);cb(ap)});
 }
@@ -444,7 +457,7 @@ if(singleLock){
 app.whenReady().then(()=>{
   log('app ready');
   createTray();
-  serve(47321,port=>{
+  serve(APP_PORT,port=>{
       session.defaultSession.webRequest.onHeadersReceived({urls:['https://*.googleusercontent.com/*','https://*.ytimg.com/*']},(d,cb)=>{
         const h=d.responseHeaders||{};for(const k of Object.keys(h))if(k.toLowerCase()==='access-control-allow-origin')delete h[k];
         h['Access-Control-Allow-Origin']=['*'];cb({responseHeaders:h});});
