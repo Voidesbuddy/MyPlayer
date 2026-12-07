@@ -1,4 +1,4 @@
-const {app,BrowserWindow,shell,session,desktopCapturer,ipcMain,Tray,Menu,nativeImage,dialog}=require('electron');
+const {app,BrowserWindow,shell,session,desktopCapturer,ipcMain,Tray,Menu,nativeImage,dialog,globalShortcut}=require('electron');
 const http=require('http'),fs=require('fs'),path=require('path');
 const {execFile}=require('child_process');
 const {promisify}=require('util');
@@ -420,6 +420,22 @@ function showWin(){
   if(win.isMinimized())win.restore();
   win.show();win.focus();
 }
+// ---- медиа-клавиши клавиатуры и наушников (работают и без фокуса на окне) ----
+function mediaKey(accel,channel){
+  try{
+    const ok=globalShortcut.register(accel,()=>{
+      log('media key '+accel);
+      if(win&&!win.isDestroyed())win.webContents.send(channel);
+    });
+    if(!ok)log('media key занят другой программой: '+accel);
+  }catch(e){log('media key ошибка '+accel+': '+(e&&e.message||e))}
+}
+function registerMediaKeys(){
+  mediaKey('MediaPlayPause','media-play-pause');
+  mediaKey('MediaNextTrack','media-next');
+  mediaKey('MediaPreviousTrack','media-prev');
+  mediaKey('MediaStop','media-stop');
+}
 function createTray(){
   if(tray)return;
   let img=nativeImage.createFromPath(ICON);
@@ -477,6 +493,7 @@ app.whenReady().then(()=>{
         app.quit();return;
       }
       log('window created');
+      registerMediaKeys();
       win.once('ready-to-show',()=>{log('ready-to-show');if(win)win.show()});
       setTimeout(()=>{if(win&&!win.isVisible()){log('force show timeout');win.show()}},6000);
       win.webContents.on('did-finish-load',()=>log('did-finish-load'));
@@ -501,5 +518,5 @@ app.whenReady().then(()=>{
   try{dialog.showErrorBox('Мой плеер — ошибка запуска',String((e&&e.stack)||e))}catch(x){}
   app.quit();
 });
-app.on('before-quit',()=>{quitting=true});
+app.on('before-quit',()=>{quitting=true;try{globalShortcut.unregisterAll()}catch(e){}});
 app.on('window-all-closed',()=>{ if(quitting||!trayMode) app.quit(); });

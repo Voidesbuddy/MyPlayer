@@ -127,6 +127,13 @@ if(window.api&&window.api.onYtdlpProgress)window.api.onYtdlpProgress(function(p)
  if(tx&&loading&&p&&!p.done)tx.textContent='Первый запуск: скачиваю yt-dlp… '+(p.pct?p.pct+'%':((p.mb||0)+' МБ'));
  if(loading)armStall(audioSeq,(p&&p.done)?STALL_GIVE:45000,STALL_HINT);
 });
+// Медиа-клавиши из главного процесса (работают и когда окно не в фокусе)
+if(window.api&&window.api.onMediaKey)window.api.onMediaKey(function(k){
+ if(k==='play-pause'){tog();return}
+ if(k==='next'){var b=$('fw');if(b)b.click();return}
+ if(k==='prev'){var b=$('bk');if(b)b.click();return}
+ if(k==='stop'){try{au.pause()}catch(e){}if(mode==='yt'){try{yt.pauseVideo()}catch(e){}}mediaUpdate()}
+});
 applyS();
 if(window.api&&window.api.getLogin){window.api.getLogin().then(function(v){if(!!v!==!!S.login){S.login=!!v;saveS();fillS()}}).catch(function(){})}
 // ---- перемешивание и повтор очереди ----
@@ -395,13 +402,41 @@ $('more').onclick=function(){if(!cur||!cur.vid){flash('Выберите трек
 $('pm').onclick=function(e){var b=e.target.closest('[data-n]');if(b)return toPl(b.dataset.n);if(e.target.closest('#pmb')){var n=mkPl($('pmn').value);if(n)toPl(n)}};
 $('pm').onkeydown=function(e){if(e.key==='Enter'&&e.target.id==='pmn'){var n=mkPl(e.target.value);if(n)toPl(n)}};
 // ---- воспроизведение: встроенный плеер / свой файл ----
-function meta(t,a){$('ti').textContent=t;$('ar').textContent=a;document.title=t+' — '+a}
+function meta(t,a){$('ti').textContent=t;$('ar').textContent=a;document.title=t+' — '+a;mediaMeta()}
 function T(){if(mode==='yt')return yt&&yt.getCurrentTime?yt.getCurrentTime():0;return au.currentTime||0}
 function D(){if(mode==='yt')return (yt&&yt.getDuration&&yt.getDuration())||(cur&&cur.dur)||0;return au.duration||0}
 function playing(){if(mode==='yt')return ytS===1;return !au.paused&&!au.ended}
 function seek(t){t=Math.max(0,t);sess.skip=true;if(mode==='yt'){yt&&yt.seekTo&&yt.seekTo(t,true)}else au.currentTime=t;rpcPush(true)}
 function tog(){if(!$('sfl').hidden){retryStream();return}if(busy()){flash('Дождитесь загрузки потока');return}if(mode==='yt'){if(yt&&yt.getPlayerState)ytS===1?yt.pauseVideo():yt.playVideo()}else au.paused?au.play().catch(function(){}):au.pause();rpcPush(true)}
-function icon(){$('ppi').innerHTML=playing()?'<path d="M6 4h4v16H6zm8 0h4v16h-4z"/>':'<path d="M6 4l14 8-14 8z"/>'}
+function icon(){$('ppi').innerHTML=playing()?'<path d="M6 4h4v16H6zm8 0h4v16h-4z"/>':'<path d="M6 4l14 8-14 8z"/>';mediaUpdate()}
+// ---- системный оверлей Windows и медиа-клавиши (mediaSession) ----
+function mediaMeta(){
+ if(!navigator.mediaSession)return;
+ var t=cur||{},art=[];
+ if(t.img)art.push({src:t.img,sizes:'512x512',type:'image/jpeg'});
+ if(t.th&&t.th!==t.img)art.push({src:t.th,sizes:'120x120',type:'image/jpeg'});
+ try{
+  navigator.mediaSession.metadata=new MediaMetadata({
+    title:t.tt||'Мой плеер',artist:t.art||'Мой плеер',album:'Мой плеер',artwork:art});
+ }catch(e){}
+}
+function mediaUpdate(){
+ if(!navigator.mediaSession)return;
+ try{navigator.mediaSession.playbackState=playing()?'playing':'paused'}catch(e){}
+}
+function mediaSetup(){
+ if(!navigator.mediaSession||!navigator.mediaSession.setActionHandler)return;
+ var ms=navigator.mediaSession;
+ function set(a,fn){try{ms.setActionHandler(a,fn)}catch(e){}}
+ set('play',function(){if(!playing())tog()});
+ set('pause',function(){if(playing())tog()});
+ set('previoustrack',function(){var b=$('bk');if(b)b.click()});
+ set('nexttrack',function(){var b=$('fw');if(b)b.click()});
+ set('seekbackward',function(d){seek(T()-((d&&d.seekOffset)||10))});
+ set('seekforward',function(d){seek(T()+((d&&d.seekOffset)||10))});
+ set('seekto',function(d){if(d&&d.seekTime!=null)seek(d.seekTime)});
+ set('stop',function(){try{au.pause()}catch(e){}if(mode==='yt'){try{yt.pauseVideo()}catch(e){}}mediaUpdate()});
+}
 // ---- блокировка интерфейса на время загрузки потока ----
 function busy(){return loading}
 function setLoading(on,text){
@@ -663,5 +698,5 @@ document.addEventListener('pointerdown',function(e){
  b.appendChild(d);setTimeout(function(){try{d.remove()}catch(x){}},520);
 },{passive:true});
 histStat();
-favUI();fireRender();repaintModes();
+favUI();fireRender();repaintModes();mediaSetup();mediaUpdate();
 })();

@@ -15,5 +15,11 @@ contextBridge.exposeInMainWorld('api',{
   allowCapture:()=>ipcRenderer.invoke('allow-capture'),
   ytdlpStatus:()=>ipcRenderer.invoke('ytdlp-status'),
   onYtdlpProgress:cb=>ipcRenderer.on('ytdlp-progress',(e,p)=>{if(cb)cb(p)}),
+  onMediaKey:cb=>{
+    ipcRenderer.on('media-play-pause',()=>{if(cb)cb('play-pause')});
+    ipcRenderer.on('media-next',()=>{if(cb)cb('next')});
+    ipcRenderer.on('media-prev',()=>{if(cb)cb('prev')});
+    ipcRenderer.on('media-stop',()=>{if(cb)cb('stop')});
+  },
   onOpenSettings:cb=>ipcRenderer.on('open-settings',()=>{if(cb)cb()})
 });
