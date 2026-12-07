@@ -1,3 +1,5 @@
+![MyPlayer](assets/banner.png)
+
 # Мой плеер (Electron)
 
 Структура:
