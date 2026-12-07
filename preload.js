@@ -21,5 +21,9 @@ contextBridge.exposeInMainWorld('api',{
     ipcRenderer.on('media-prev',()=>{if(cb)cb('prev')});
     ipcRenderer.on('media-stop',()=>{if(cb)cb('stop')});
   },
+  updateInfo:()=>ipcRenderer.invoke('update-info'),
+  checkUpdate:()=>ipcRenderer.invoke('update-check'),
+  installUpdate:()=>ipcRenderer.invoke('update-install'),
+  onUpdateState:cb=>ipcRenderer.on('update-state',(e,s)=>{if(cb)cb(s)}),
   onOpenSettings:cb=>ipcRenderer.on('open-settings',()=>{if(cb)cb()})
 });

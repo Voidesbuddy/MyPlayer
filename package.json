@@ -1,7 +1,7 @@
 {
   "name": "my-player",
   "productName": "MyPlayer",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "Мой плеер",
   "author": "MyPlayer",
   "main": "main.js",
@@ -34,6 +34,13 @@
       }
     ],
     "asar": true,
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "Voidesbuddy",
+        "repo": "MyPlayer"
+      }
+    ],
     "win": {
       "target": [
         {
@@ -43,7 +50,8 @@
           ]
         }
       ],
-      "icon": "build/icon.png"
+      "icon": "build/icon.png",
+      "verifyUpdateCodeSignature": false
     },
     "nsis": {
       "oneClick": false,
@@ -59,6 +67,7 @@
     }
   },
   "dependencies": {
-    "discord-rpc": "^4.0.1"
+    "discord-rpc": "^4.0.1",
+    "electron-updater": "^6.8.11"
   }
 }

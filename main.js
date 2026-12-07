@@ -461,6 +461,40 @@ function createTray(){
   log('tray created');
 }
 
+// ---- автообновление с GitHub Releases ----
+let updaterReady=false;
+function updaterSend(msg){try{if(win&&!win.isDestroyed())win.webContents.send('update-state',msg)}catch(e){}}
+function setupUpdater(){
+  if(!app.isPackaged){log('обновления: пропуск, режим разработки');return}
+  let up;
+  try{up=require('electron-updater').autoUpdater}catch(e){log('electron-updater не найден: '+(e&&e.message||e));return}
+  try{
+    up.autoDownload=true;
+    up.autoInstallOnAppQuit=true;
+    up.logger={info:m=>log('upd '+m),warn:m=>log('upd ! '+m),error:m=>log('upd ERR '+m),debug:()=>{}};
+    up.on('checking-for-update',()=>{log('upd: проверяю');updaterSend({state:'checking'})});
+    up.on('update-available',i=>{log('upd: доступно '+i.version);updaterSend({state:'available',version:i.version})});
+    up.on('update-not-available',()=>{log('upd: обновлений нет');updaterSend({state:'none'})});
+    up.on('download-progress',p=>{updaterSend({state:'downloading',pct:Math.round(p.percent||0)})});
+    up.on('update-downloaded',i=>{log('upd: скачано '+i.version);updaterSend({state:'downloaded',version:i.version})});
+    up.on('error',e=>{log('upd: ошибка '+(e&&e.message||e));updaterSend({state:'error',message:String(e&&e.message||e).slice(0,200)})});
+    updaterReady=true;
+    setTimeout(()=>{up.checkForUpdates().catch(e=>log('upd: check '+((e&&e.message)||e)))},4000);
+    log('upd: обновления включены, версия '+app.getVersion());
+  }catch(e){log('upd: setup '+((e&&e.message)||e))}
+}
+ipcMain.handle('update-info',()=>({packaged:app.isPackaged,ready:updaterReady,version:app.getVersion()}));
+ipcMain.handle('update-check',async()=>{
+  if(!updaterReady)return {ok:false,reason:'off'};
+  try{
+    const r=await require('electron-updater').autoUpdater.checkForUpdates();
+    return {ok:true,version:(r&&r.updateInfo&&r.updateInfo.version)||''};
+  }catch(e){return {ok:false,reason:String((e&&e.message)||e).slice(0,200)}}
+});
+ipcMain.handle('update-install',()=>{
+  try{require('electron-updater').autoUpdater.quitAndInstall();return true}catch(e){log('upd: install '+((e&&e.message)||e));return false}
+});
+
 // Один экземпляр: две копии делят один кэш Chromium — отсюда были ошибки 0x5 и
 // несоздававшийся трей. Если лок получить не удалось, продолжаем без него, чтобы
 // приложение никогда не выходило молча без окна (так уже случалось на части систем).
@@ -494,6 +528,7 @@ app.whenReady().then(()=>{
       }
       log('window created');
       registerMediaKeys();
+      setupUpdater();
       win.once('ready-to-show',()=>{log('ready-to-show');if(win)win.show()});
       setTimeout(()=>{if(win&&!win.isVisible()){log('force show timeout');win.show()}},6000);
       win.webContents.on('did-finish-load',()=>log('did-finish-load'));

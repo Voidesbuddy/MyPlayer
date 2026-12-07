@@ -1,0 +1,12 @@
+# Единый стиль переводов строк в репозитории, чтобы диффы не шумели между ОС
+* text=auto eol=lf
+
+# Бинарные файлы не трогаем
+*.exe binary
+*.dll binary
+*.png binary
+*.ico binary
+*.zip binary
+
+# Сгенерированное не считаем текстом
+package-lock.json -diff linguist-generated

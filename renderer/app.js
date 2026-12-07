@@ -63,6 +63,7 @@ function fillS(){
  $('s-autoaccent').checked=!!S.autoaccent;$('s-accent').value=S.accent;
  $('s-cover').checked=!!S.cover;$('s-fx').checked=!!S.fx;$('s-viz').checked=!!S.viz;$('s-snow').checked=!!S.snow;
  $('s-smooth').checked=!!S.smooth;$('s-anim').checked=!!S.anim;$('s-next').checked=!!S.next;$('s-rec').checked=!!S.rec;$('s-views').checked=S.views!==false;$('s-autorec').checked=!!S.autorec;$('s-tray').checked=!!S.tray;$('s-login').checked=!!S.login;$('s-rpc').checked=!!S.rpc;$('s-rpccover').checked=S.rpccover!==false;$('s-speed').value=S.speed||1;$('s-pitch').checked=!!S.preservePitch;
+ if(window.api&&window.api.updateInfo)window.api.updateInfo().then(function(i){var e=$('s-ver');if(e)e.textContent='v '+((i&&i.version)||'?')}).catch(function(){});
 }
 $('gear').onclick=function(){$('stg').hidden=false;fillS()};
 $('s-close').onclick=function(){$('stg').hidden=true};
@@ -118,6 +119,29 @@ $('rate').onclick=function(ev){
 };
 $('rmenu').onclick=function(e){var b=e.target.closest('[data-r]');if(!b)return;var r=+b.dataset.r;setRate(r);flash('Скорость: '+rateLabel(r));$('rmenu').hidden=true};
 $('s-tray').onchange=function(){S.tray=this.checked;saveS();applyS()};
+// ---- обновления ----
+var updReadyVer='';
+if(window.api&&window.api.onUpdateState)window.api.onUpdateState(function(s){
+ if(!s)return;
+ if(s.state==='available')flash('Доступно обновление '+s.version+' — скачиваю…');
+ else if(s.state==='downloading'&&s.pct!==undefined&&s.pct%25===0)flash('Обновление: '+s.pct+'%');
+ else if(s.state==='downloaded'){
+   updReadyVer=s.version||'';
+   var b=$('s-upd');if(b)b.textContent='Перезапустить';
+   flash('Обновление '+updReadyVer+' готово — нажмите «Перезапустить» в настройках');
+ }else if(s.state==='none')flash('У вас последняя версия');
+ else if(s.state==='error')flash('Не удалось проверить обновления');
+});
+if($('s-upd'))$('s-upd').onclick=function(){
+ if(updReadyVer){if(window.api&&window.api.installUpdate)window.api.installUpdate();return}
+ if(!window.api||!window.api.checkUpdate){flash('Обновления доступны только в установленной версии');return}
+ var b=this;b.disabled=true;
+ window.api.checkUpdate().then(function(r){
+  b.disabled=false;
+  if(r&&r.ok)flash('Проверяю обновления…');
+  else flash((r&&r.reason==='off')?'Обновления только в установленной версии':'Не удалось проверить обновления');
+ }).catch(function(){b.disabled=false;flash('Не удалось проверить обновления')});
+};
 $('s-login').onchange=function(){S.login=this.checked;saveS();applyS()};
 $('s-reset').onclick=function(){S=Object.assign({},DEF);saveS();applyS();fillS()};
 if(window.api&&window.api.onOpenSettings)window.api.onOpenSettings(function(){$('stg').hidden=false;fillS()});
