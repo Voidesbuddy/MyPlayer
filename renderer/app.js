@@ -30,7 +30,48 @@ var bars=$('bars');for(var i=0;i<26;i++)bars.appendChild(document.createElement(
 function esc(t){return String(t).replace(/[&<>"]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})}
 function fmt(s){s=Math.max(0,Math.floor(s||0));return Math.floor(s/60)+':'+String(s%60).padStart(2,'0')}
 function flash(m){var d=$('tst');d.textContent=m;d.style.opacity=1;d.style.transform='translateX(-50%) translateY(0)';clearTimeout(flash.t);flash.t=setTimeout(function(){d.style.opacity=0;d.style.transform='translateX(-50%) translateY(8px)'},2800)}
-function mini(t){return{vid:t.vid,tt:t.tt,art:t.art,img:t.img,th:t.th,dur:t.dur}}
+function mini(t){return{vid:t.vid,tt:t.tt,art:t.art,img:t.img,th:t.th,dur:t.dur,p:t.p,loc:t.loc}}
+// ---- F12: локальные файлы ----
+var LOC=ld('local',[]),locFolder=ld('locFolder','');
+var NOART='data:image/svg+xml;charset=utf-8,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="44" height="44"><rect width="44" height="44" fill="#2a2a2d"/><text x="22" y="31" font-size="21" text-anchor="middle" fill="#ff7a7e">♪</text></svg>');
+function hstr(s){var h=0;s=String(s);for(var i=0;i<s.length;i++)h=(h*31+s.charCodeAt(i))|0;return Math.abs(h).toString(36)}
+function locFromPath(p){
+ var name=String(p).replace(/^.*[\\\/]/,'').replace(/\.[^.]+$/,'');
+ var parts=name.split(' - ');
+ var art=parts.length>1?parts[0].trim():'';
+ var tt=(parts.length>1?parts.slice(1).join(' - '):name).replace(/_/g,' ').trim();
+ return {vid:'lp:'+hstr(p),tt:tt||name,art:art,p:p,th:'',img:'',dur:0,loc:true};
+}
+function addLocFiles(files){
+ var seen={};LOC.forEach(function(t){seen[t.p]=1});
+ var add=0;
+ (files||[]).forEach(function(p){if(!p||seen[p])return;seen[p]=1;LOC.push(locFromPath(p));add++});
+ if(add){sv('local',LOC);flash('Добавлено треков: '+add)}else flash('Новых файлов не найдено');
+ if(view==='l')panel();
+}
+function addFolder(){
+ if(!window.api||!window.api.pickMusicFolder){flash('Доступно только в приложении');return}
+ flash('Выберите папку…');
+ window.api.pickMusicFolder().then(function(r){
+  if(!r||!r.ok){if(!(r&&r.canceled))flash('Не удалось прочитать папку');return}
+  locFolder=r.folder||'';sv('locFolder',locFolder);
+  addLocFiles(r.files);
+ }).catch(function(){flash('Не удалось прочитать папку')});
+}
+function rescanFolder(){
+ var f=ld('locFolder','')||locFolder;
+ if(!f){flash('Папка ещё не выбрана — нажмите «Добавить папку»');return}
+ if(!window.api||!window.api.scanMusicFolder){flash('Доступно только в приложении');return}
+ window.api.scanMusicFolder(f).then(function(r){
+  if(!r||!r.ok){flash('Папка недоступна');return}
+  addLocFiles(r.files);
+ }).catch(function(){flash('Не удалось обновить')});
+}
+function clearLoc(){
+ if(!LOC.length){flash('Список и так пуст');return}
+ if(!confirm('Убрать все локальные файлы из библиотеки? Сами файлы на диске не удаляются.'))return;
+ LOC=[];sv('local',[]);if(view==='l')panel();flash('Список локальных файлов очищен');
+}
 // ---- настройки ----
 var DEF={blur:5,size:100,vol:70,autoaccent:true,accent:'#ff3b4e',cover:true,fx:true,viz:true,snow:true,smooth:true,anim:true,next:true,tray:true,login:false,rec:true,autorec:true,rpc:true,rpccover:true,speed:1,preservePitch:false,views:true,shuffle:false,repeat:0,resume:true,notify:true,taskbar:true};
 var S=Object.assign({},DEF,ld('settings',{}));
@@ -400,7 +441,8 @@ function famePaint(num,foot,sub){
 // vid есть и просмотры включены -> настоящие просмотры; иначе старое поведение карточки
 function viewsShow(vid){
  viewVid=vid||'';viewShown=0;viewTarget=null;
- if(!vid||!S.views){fameMode='legacy';famePaint('—','В рекомендациях','слушателей');return}
+ if(!vid||vid.indexOf('lp:')===0){fameMode='none';famePaint('—','Локальный файл','');return}
+ if(!S.views){fameMode='legacy';famePaint('—','В рекомендациях','слушателей');return}
  var c=vwGet(vid);
  if(c!=null){
   if(c>0){fameMode='views';viewTarget=c;famePaint('0',viewTier(c),'просмотров')}
@@ -544,7 +586,7 @@ var tm;$('q').oninput=function(){clearTimeout(tm);var v=this.value.trim();if(v.l
 $('q').onkeydown=function(e){if(e.key==='Escape')$('res').classList.remove('open');if(e.key==='Enter'){clearTimeout(tm);search(this.value.trim())}};
 $('q').onfocus=function(){panel()};$('libB').onclick=function(){view='f';openPl=null;panel()};
 // ---- панель: поиск / избранное / плейлисты ----
-function rows(a,src,rm){return a.map(function(t,i){return'<div class="it'+(cur&&cur.vid===t.vid?' cur':'')+'" data-s="'+src+'" data-i="'+i+'"><img src="'+esc(t.th)+'" alt=""><div><b>'+esc(t.tt)+'</b><span>'+esc(t.art)+(t.dur?' · '+fmt(t.dur):'')+'</span></div>'+(rm?'<u data-x="'+i+'" title="Убрать">✕</u>':'')+'</div>'}).join('')}
+function rows(a,src,rm){return a.map(function(t,i){return'<div class="it'+(cur&&cur.vid===t.vid?' cur':'')+'" data-s="'+src+'" data-i="'+i+'"><img src="'+esc(t.th||NOART)+'" alt=""><div><b>'+esc(t.tt)+'</b><span>'+esc(t.art)+(t.dur?' · '+fmt(t.dur):'')+'</span></div>'+(rm?'<u data-x="'+i+'" title="Убрать">✕</u>':'')+'</div>'}).join('')}
 // ---- очередь: свой список с действиями ----
 function queueRows(){
  if(!Q.length)return '<div class="msg">Очередь пуста. Запустите трек из поиска, избранного или плейлиста.</div>';
@@ -574,10 +616,11 @@ function qNextUp(i){
  if(view==='q')panel();
  flash('Следующим: '+(it&&it.tt||''));
 }
-function panel(){var r=$('res');r.classList.add('open');var h='<div class="tabs">'+[['s','Поиск'],['r','Для вас'],['f','♥ Избранное'],['p','Плейлисты'],['q','Очередь']].map(function(x){return'<b data-v="'+x[0]+'" class="'+(view===x[0]?'on':'')+'">'+x[1]+'</b>'}).join('')+'</div>';
+function panel(){var r=$('res');r.classList.add('open');var h='<div class="tabs">'+[['s','Поиск'],['r','Для вас'],['f','♥ Избранное'],['p','Плейлисты'],['l','Файлы'],['q','Очередь']].map(function(x){return'<b data-v="'+x[0]+'" class="'+(view===x[0]?'on':'')+'">'+x[1]+'</b>'}).join('')+'</div>';
  if(view==='s')h+=sMsg?'<div class="msg">'+sMsg+'</div>':rows(Sr,'s');
  else if(view==='r')h+='<div class="np"><button data-wave="1">Моя волна ▶</button><button data-rec="1">Обновить</button></div>'+(Recs.length?rows(Recs,'r'):'<div class="msg">'+esc(recMsg||'Слушайте треки — подберу похожие по звучанию')+'</div>');
  else if(view==='f')h+=fav.length?rows(fav,'f',1):'<div class="msg">Здесь будут любимые треки. Нажмите ☆ у играющего трека.</div>';
+ else if(view==='l')h+='<div class="np"><button data-addfolder="1">Добавить папку</button>'+(LOC.length?'<button data-rescan="1">Обновить</button><button data-clearloc="1">Очистить</button>':'')+'</div>'+(LOC.length?rows(LOC,'l',1):'<div class="msg">Локальных файлов пока нет. Нажмите «Добавить папку» — приложение просканирует её и покажет треки здесь. Их можно добавлять в плейлисты и в избранное.</div>');
  else if(view==='q')h+=queueRows();
  else if(openPl&&pls[openPl])h+='<div class="it" data-back="1"><div><b>← Все плейлисты</b><span>'+esc(openPl)+' · '+pls[openPl].length+' тр.</span></div><u data-del="1">Удалить</u></div>'+(pls[openPl].length?rows(pls[openPl],'p',1):'<div class="msg">Плейлист пуст. Добавляйте треки кнопкой + у плеера.</div>');
  else h+=Object.keys(pls).map(function(n){return'<div class="it" data-p="'+esc(n)+'"><div><b>'+esc(n)+'</b><span>'+pls[n].length+' тр.</span></div></div>'}).join('')+'<div class="np"><input id="npn" placeholder="Новый плейлист" maxlength="40"><button id="npb">Создать</button></div>';
@@ -591,15 +634,22 @@ $('res').onclick=function(e){var t=e.target,v=t.closest('[data-v]');
  if(t.closest('#npb')){mkPl($('npn').value);panel();return}
  if(t.closest('[data-del]')){delete pls[openPl];sv('pls',pls);openPl=null;panel();return}
  if(t.closest('[data-back]')){openPl=null;panel();return}
+ if(t.closest('[data-addfolder]')){addFolder();return}
+ if(t.closest('[data-rescan]')){rescanFolder();return}
+ if(t.closest('[data-clearloc]')){clearLoc();return}
  var qn=t.closest('[data-qn]');if(qn){qNextUp(+qn.dataset.qn);return}
  var qx=t.closest('[data-qx]');if(qx){qRemove(+qx.dataset.qx);return}
- var x=t.closest('[data-x]');if(x){if(view==='f'){fav.splice(+x.dataset.x,1);sv('fav',fav)}else{pls[openPl].splice(+x.dataset.x,1);sv('pls',pls)}panel();favUI();return}
+ var x=t.closest('[data-x]');if(x){var xi=+x.dataset.x;
+  if(view==='f'){fav.splice(xi,1);sv('fav',fav)}
+  else if(view==='l'){LOC.splice(xi,1);sv('local',LOC)}
+  else{pls[openPl].splice(xi,1);sv('pls',pls)}
+  panel();favUI();return}
  var p=t.closest('[data-p]');if(p){openPl=p.dataset.p;panel();return}
  var it=t.closest('.it[data-i]');
  if(it){
   var s=it.dataset.s,i=+it.dataset.i;
   if(s==='q'){if(Q[i])playQ(i)}                     // очередь уже в Q — не копируем
-  else{Q=(s==='s'?Sr:s==='r'?Recs:s==='f'?fav:pls[openPl]).slice();playQ(i)}
+  else{Q=(s==='s'?Sr:s==='r'?Recs:s==='f'?fav:s==='l'?LOC:pls[openPl]).slice();playQ(i)}
   $('res').classList.remove('open');
  }};
 document.addEventListener('click',function(e){var p=e.composedPath();if(p.indexOf($('res'))<0&&p.indexOf($('q').parentNode)<0)$('res').classList.remove('open');if(p.indexOf($('pm'))<0&&p.indexOf($('more'))<0)$('pm').hidden=true;if(p.indexOf($('rmenu'))<0&&p.indexOf($('rate'))<0)$('rmenu').hidden=true});
@@ -696,6 +746,7 @@ function streamFail(kind){
  else if(kind==='badid'){title='Некорректная ссылка';msg='Выберите трек из поиска заново.'}
  else if(kind==='extract'){title='Не удалось разобрать поток';msg='Попробуйте встроенный плеер или обновите yt-dlp.'}
  else if(kind==='nodlp'){title='Не удалось получить yt-dlp';msg='Без него остаётся только встроенный плеер. Проверьте интернет и нажмите «Повторить».'}
+ else if(kind==='file'){title='Файл не открылся';msg='Возможно, он перемещён, переименован или удалён с диска. Обновите папку в разделе «Файлы».'}
  else if(kind==='bot'){msg='Сервис считает соединение подозрительным. Выключите VPN или прокси и попробуйте снова.'}
  else if(kind==='network'){msg='Нет связи с сервисом. Проверьте интернет, выключите VPN или прокси и попробуйте снова.'}
  else if(kind==='timeout'){msg='Сервис не ответил вовремя. Выключите VPN или прокси и попробуйте снова.'}
@@ -746,6 +797,17 @@ function playQ(i){
   $('sfl').hidden=true;pendingKind='';armStall(my);
   $('em').hidden=true;meta(t.tt,t.art);rpcPush(true);act=-1;offs=offsGet(trackKey(t));$('of').textContent=offs?offs.toFixed(0):'0';beatOff=0;favUI();viewsShow(t.vid);fireRender();bgset(t);getLyrics(t.art,t.tt,t.dur);applyRate();saveSession();notifyTrack(t);
  if($('res').classList.contains('open'))panel();
+ // F12: локальный файл играем через свой протокол, без yt-dlp и интернета
+ if(t.loc){
+  mode='file';
+  au.oncanplay=function(){if(my!==audioSeq)return;if(loading)setLoading(false)};
+  au.onloadedmetadata=function(){if(my!==audioSeq)return;if(!t.dur&&au.duration)t.dur=au.duration;rpcPush(true)};
+  au.src='mplayer://local/?p='+encodeURIComponent(t.p);
+  au.load();
+  au.play().catch(function(){if(my!==audioSeq)return;streamFail('file')});
+  markStarted();
+  return;
+ }
  var bin=window.api&&window.api.ytAudio;
  if(!bin){startYT(t.vid);return}
  bin(t.vid).then(function(r){

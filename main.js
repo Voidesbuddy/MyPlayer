@@ -1,9 +1,14 @@
-const {app,BrowserWindow,shell,session,desktopCapturer,ipcMain,Tray,Menu,nativeImage,dialog,globalShortcut,Notification}=require('electron');
+const {app,BrowserWindow,shell,session,desktopCapturer,ipcMain,Tray,Menu,nativeImage,dialog,globalShortcut,Notification,protocol,net}=require('electron');
 const http=require('http'),fs=require('fs'),path=require('path');
+const {pathToFileURL}=require('url');
 const {execFile}=require('child_process');
 const {promisify}=require('util');
 const execFileAsync=promisify(execFile);
 const root=path.join(__dirname,'renderer');
+// F12: свой протокол для локальных файлов — отдаём аудио из любой папки,
+// не открывая рендереру доступ к файловой системе целиком.
+const AUDIO_RE=/\.(mp3|flac|m4a|aac|ogg|opus|wav|wma|aiff|alac|mp4|webm)$/i;
+protocol.registerSchemesAsPrivileged([{scheme:'mplayer',privileges:{standard:true,secure:true,supportFetchAPI:true,stream:true,bypassCSP:false}}]);
 const types={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css','.png':'image/png'};
 const UA='Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36';
 const ICON=(()=>{
@@ -508,6 +513,42 @@ ipcMain.handle('notify-track',async(_,p)=>{
     return true;
   }catch(e){log('notify: '+(e&&e.message||e));return false}
 });
+// ---- F12: локальная медиатека ----
+function walkAudio(dir,out,limit){
+  let list;
+  try{list=fs.readdirSync(dir,{withFileTypes:true})}catch(e){return}
+  for(const d of list){
+    if(out.length>=limit)return;
+    const full=path.join(dir,d.name);
+    if(d.isDirectory()){
+      if(/^(node_modules|\$RECYCLE\.BIN|System Volume Information)$/i.test(d.name))continue;
+      walkAudio(full,out,limit);
+    }else if(AUDIO_RE.test(d.name)){
+      out.push(full);
+    }
+  }
+}
+ipcMain.handle('pick-music-folder',async()=>{
+  try{
+    const r=await dialog.showOpenDialog(win,{title:'Папка с музыкой',properties:['openDirectory']});
+    if(r.canceled||!r.filePaths||!r.filePaths.length)return {ok:false,canceled:true};
+    const files=[];
+    walkAudio(r.filePaths[0],files,5000);
+    log('music folder: '+r.filePaths[0]+' -> '+files.length+' файлов');
+    return {ok:true,folder:r.filePaths[0],files:files};
+  }catch(e){
+    log('pick folder: '+(e&&e.message||e));
+    return {ok:false,error:String((e&&e.message)||e).slice(0,200)};
+  }
+});
+ipcMain.handle('scan-music-folder',(_,dir)=>{
+  try{
+    if(!dir||typeof dir!=='string'||!fs.existsSync(dir))return {ok:false,error:'нет папки'};
+    const files=[];
+    walkAudio(dir,files,5000);
+    return {ok:true,folder:dir,files:files};
+  }catch(e){return {ok:false,error:String((e&&e.message)||e).slice(0,200)}}
+});
 
 function showWin(){
   if(!win)return;
@@ -602,6 +643,18 @@ if(singleLock){
 }
 app.whenReady().then(()=>{
   log('app ready');
+  // F12: отдаём файлы по mplayer://local/?p=<путь>
+  try{
+    protocol.handle('mplayer',(req)=>{
+      try{
+        const u=new URL(req.url);
+        const p=decodeURIComponent(u.searchParams.get('p')||'');
+        if(!p||!AUDIO_RE.test(p))return new Response('forbidden',{status:403});
+        if(!fs.existsSync(p))return new Response('not found',{status:404});
+        return net.fetch(pathToFileURL(p).toString());
+      }catch(e){log('mplayer: '+(e&&e.message||e));return new Response('error',{status:500})}
+    });
+  }catch(e){log('protocol handle: '+(e&&e.message||e))}
   createTray();
   serve(APP_PORT,port=>{
       session.defaultSession.webRequest.onHeadersReceived({urls:['https://*.googleusercontent.com/*','https://*.ytimg.com/*']},(d,cb)=>{
