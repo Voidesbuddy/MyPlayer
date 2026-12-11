@@ -34,11 +34,17 @@ jobs:
           node --check preload.js
           node --check renderer/app.js
 
-      - name: Сборка и публикация релиза
-        run: npx electron-builder --win nsis --publish always
+      - name: Сборка установщика
+        run: npx electron-builder --win nsis --publish never
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           # electron-builder запускает собранный установщик, чтобы извлечь деинсталлятор,
           # а NSIS распаковывается во временную папку — на раннерах она может быть недоступна.
           TEMP: ${{ runner.temp }}
           TMP: ${{ runner.temp }}
+
+      - name: Публикация релиза
+        run: node scripts/publish.js
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          GITHUB_REF_NAME: ${{ github.ref_name }}
