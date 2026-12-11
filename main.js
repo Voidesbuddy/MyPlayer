@@ -1,4 +1,4 @@
-const {app,BrowserWindow,shell,session,desktopCapturer,ipcMain,Tray,Menu,nativeImage,dialog,globalShortcut}=require('electron');
+const {app,BrowserWindow,shell,session,desktopCapturer,ipcMain,Tray,Menu,nativeImage,dialog,globalShortcut,Notification}=require('electron');
 const http=require('http'),fs=require('fs'),path=require('path');
 const {execFile}=require('child_process');
 const {promisify}=require('util');
@@ -414,6 +414,100 @@ ipcMain.handle('win-minimize',()=>{if(win)win.minimize()});
 ipcMain.handle('win-hide',()=>{if(win)win.hide()});
 // Разрешение на захват звука компьютера выдаётся на 5 секунд после этого вызова.
 ipcMain.handle('allow-capture',()=>{captureAsk=Date.now();return true});
+// ---- F6: экспорт и импорт библиотеки (файл выбирает пользователь) ----
+ipcMain.handle('library-export',async(_,data)=>{
+  try{
+    const name='MyPlayer-library-'+new Date().toISOString().slice(0,10)+'.json';
+    const r=await dialog.showSaveDialog(win,{title:'Сохранить библиотеку',
+      defaultPath:path.join(app.getPath('documents'),name),
+      filters:[{name:'JSON',extensions:['json']}]});
+    if(r.canceled||!r.filePath)return {ok:false,canceled:true};
+    fs.writeFileSync(r.filePath,JSON.stringify(data,null,2),'utf8');
+    log('library export -> '+r.filePath);
+    return {ok:true,path:r.filePath};
+  }catch(e){
+    log('library export error: '+(e&&e.message||e));
+    return {ok:false,error:String((e&&e.message)||e).slice(0,200)};
+  }
+});
+ipcMain.handle('library-import',async()=>{
+  try{
+    const r=await dialog.showOpenDialog(win,{title:'Загрузить библиотеку',
+      properties:['openFile'],filters:[{name:'JSON',extensions:['json']}]});
+    if(r.canceled||!r.filePaths||!r.filePaths.length)return {ok:false,canceled:true};
+    const txt=fs.readFileSync(r.filePaths[0],'utf8');
+    const data=JSON.parse(txt);
+    log('library import <- '+r.filePaths[0]);
+    return {ok:true,data:data,path:r.filePaths[0]};
+  }catch(e){
+    log('library import error: '+(e&&e.message||e));
+    return {ok:false,error:String((e&&e.message)||e).slice(0,200)};
+  }
+});
+// ---- F15: кнопки и прогресс в панели задач ----
+function thumbImg(name){
+  try{
+    const p=app.isPackaged?path.join(process.resourcesPath,'tray',name):path.join(__dirname,'build','tray',name);
+    const i=nativeImage.createFromPath(p);
+    return i.isEmpty()?null:i;
+  }catch(e){return null}
+}
+function updateThumbar(playing){
+  try{
+    if(!win||win.isDestroyed())return;
+    const mk=(file,channel,tip)=>{
+      const icon=thumbImg(file);
+      if(!icon)return null;
+      return {tooltip:tip,icon:icon,click:()=>{if(win&&!win.isDestroyed())win.webContents.send(channel)}};
+    };
+    const buttons=[
+      mk('prev.png','media-prev','Предыдущий'),
+      mk(playing?'pause.png':'play.png','media-play-pause',playing?'Пауза':'Играть'),
+      mk('next.png','media-next','Следующий')
+    ].filter(Boolean);
+    win.setThumbarButtons(buttons);
+  }catch(e){log('thumbar: '+(e&&e.message||e))}
+}
+ipcMain.handle('taskbar',(_,p)=>{
+  try{
+    if(!win||win.isDestroyed())return false;
+    const t=p||{};
+    if(typeof t.progress==='number')win.setProgressBar(t.progress<0?-1:Math.max(0,Math.min(1,t.progress)));
+    if(t.playing!==undefined)updateThumbar(!!t.playing);
+    return true;
+  }catch(e){log('taskbar: '+(e&&e.message||e));return false}
+});
+// ---- F16: уведомление при смене трека ----
+async function notifyCover(url,id){
+  try{
+    if(!url||!/^https?:\/\//i.test(String(url)))return null;
+    const key=String(id||'x').replace(/[^A-Za-z0-9_-]/g,'').slice(0,40)||'x';
+    const dst=path.join(app.getPath('userData'),'notify-'+key+'.jpg');
+    if(fs.existsSync(dst))return dst;
+    const r=await fetch(url,{signal:AbortSignal.timeout(8000)});
+    if(!r.ok)return null;
+    const b=Buffer.from(await r.arrayBuffer());
+    if(b.length<512||b.length>4*1024*1024)return null;
+    fs.writeFileSync(dst,b);
+    return dst;
+  }catch(e){log('notify cover: '+(e&&e.message||e));return null}
+}
+ipcMain.handle('notify-track',async(_,p)=>{
+  try{
+    if(!Notification.isSupported())return false;
+    const t=p||{};
+    const icon=await notifyCover(t.thumb,t.id);
+    const n=new Notification({
+      title:String(t.title||'Мой плеер').slice(0,120),
+      body:String(t.artist||'Мой плеер').slice(0,120),
+      icon:icon||ICON,
+      silent:true
+    });
+    n.on('click',()=>showWin());
+    n.show();
+    return true;
+  }catch(e){log('notify: '+(e&&e.message||e));return false}
+});
 
 function showWin(){
   if(!win)return;
@@ -530,6 +624,7 @@ app.whenReady().then(()=>{
       }
       log('window created');
       registerMediaKeys();
+      updateThumbar(false);
       setupUpdater();
       win.once('ready-to-show',()=>{log('ready-to-show');if(win)win.show()});
       setTimeout(()=>{if(win&&!win.isVisible()){log('force show timeout');win.show()}},6000);

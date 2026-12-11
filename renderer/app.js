@@ -32,7 +32,7 @@ function fmt(s){s=Math.max(0,Math.floor(s||0));return Math.floor(s/60)+':'+Strin
 function flash(m){var d=$('tst');d.textContent=m;d.style.opacity=1;d.style.transform='translateX(-50%) translateY(0)';clearTimeout(flash.t);flash.t=setTimeout(function(){d.style.opacity=0;d.style.transform='translateX(-50%) translateY(8px)'},2800)}
 function mini(t){return{vid:t.vid,tt:t.tt,art:t.art,img:t.img,th:t.th,dur:t.dur}}
 // ---- настройки ----
-var DEF={blur:5,size:100,vol:70,autoaccent:true,accent:'#ff3b4e',cover:true,fx:true,viz:true,snow:true,smooth:true,anim:true,next:true,tray:true,login:false,rec:true,autorec:true,rpc:true,rpccover:true,speed:1,preservePitch:false,views:true,shuffle:false,repeat:0};
+var DEF={blur:5,size:100,vol:70,autoaccent:true,accent:'#ff3b4e',cover:true,fx:true,viz:true,snow:true,smooth:true,anim:true,next:true,tray:true,login:false,rec:true,autorec:true,rpc:true,rpccover:true,speed:1,preservePitch:false,views:true,shuffle:false,repeat:0,resume:true,notify:true,taskbar:true};
 var S=Object.assign({},DEF,ld('settings',{}));
 if(!S.rpcMigrated){S.rpc=true;S.rpcMigrated=true;try{sv('settings',S)}catch(e){}}
 function saveS(){sv('settings',S)}
@@ -62,7 +62,7 @@ function fillS(){
  $('s-blur').value=S.blur;$('s-size').value=S.size;$('s-vol').value=S.vol;
  $('s-autoaccent').checked=!!S.autoaccent;$('s-accent').value=S.accent;
  $('s-cover').checked=!!S.cover;$('s-fx').checked=!!S.fx;$('s-viz').checked=!!S.viz;$('s-snow').checked=!!S.snow;
- $('s-smooth').checked=!!S.smooth;$('s-anim').checked=!!S.anim;$('s-next').checked=!!S.next;$('s-rec').checked=!!S.rec;$('s-views').checked=S.views!==false;$('s-autorec').checked=!!S.autorec;$('s-tray').checked=!!S.tray;$('s-login').checked=!!S.login;$('s-rpc').checked=!!S.rpc;$('s-rpccover').checked=S.rpccover!==false;$('s-speed').value=S.speed||1;$('s-pitch').checked=!!S.preservePitch;
+ $('s-smooth').checked=!!S.smooth;$('s-anim').checked=!!S.anim;$('s-next').checked=!!S.next;$('s-rec').checked=!!S.rec;$('s-views').checked=S.views!==false;$('s-autorec').checked=!!S.autorec;$('s-tray').checked=!!S.tray;$('s-login').checked=!!S.login;$('s-rpc').checked=!!S.rpc;$('s-rpccover').checked=S.rpccover!==false;$('s-speed').value=S.speed||1;$('s-pitch').checked=!!S.preservePitch;$('s-resume').checked=S.resume!==false;$('s-notify').checked=S.notify!==false;$('s-taskbar').checked=S.taskbar!==false;
  if(window.api&&window.api.updateInfo)window.api.updateInfo().then(function(i){var e=$('s-ver');if(e)e.textContent='v '+((i&&i.version)||'?')}).catch(function(){});
 }
 $('gear').onclick=function(){$('stg').hidden=false;fillS()};
@@ -85,6 +85,126 @@ $('s-rec').onchange=function(){S.rec=this.checked;saveS()};
 $('s-views').onchange=function(){S.views=this.checked;saveS();fameRefresh();flash(S.views?'Просмотры включены':'Просмотры выключены — «Слава» считает по-старому')};
 $('s-autorec').onchange=function(){S.autorec=this.checked;saveS()};
 $('s-clearhist').onclick=function(){sv('hist',[]);Recs=[];recMsg='';histStat();fireRender();flash('История прослушивания очищена')};
+// ---- F5: восстановление сессии (трек, позиция, очередь) ----
+var pendingResume=0;
+function saveSession(){
+ try{
+  if(!cur||!cur.tt)return;
+  sv('sess',{t:mini(cur),pos:Math.max(0,T()||0),q:Q.map(mini),qi:qi,ts:Date.now()});
+ }catch(e){}
+}
+// Позицию из прошлого запуска применяем один раз, когда поток реально пошёл.
+function applyResume(){
+ if(!(pendingResume>0))return;
+ var p=pendingResume;pendingResume=0;
+ seek(p);flash('Продолжаю с '+fmt(p));
+}
+function restoreSession(){
+ if(S.resume===false)return false;
+ var d=ld('sess',null);
+ if(!d||!d.t||!d.t.tt)return false;
+ if(d.ts&&Date.now()-d.ts>30*24*3600e3)return false;      // старше месяца не поднимаем
+ Q=(d.q&&d.q.length?d.q:[d.t]).slice();
+ qi=(typeof d.qi==='number'&&d.qi>=0&&d.qi<Q.length)?d.qi:0;
+ cur=Q[qi]||d.t;
+ pendingResume=+d.pos||0;
+ mode='';                                                // поток не грузим: ждём нажатия «играть»
+ meta(cur.tt,cur.art||'');$('em').hidden=true;
+ favUI();viewsShow(cur.vid);fireRender();bgset(cur);
+ if(cur.vid)getLyrics(cur.art,cur.tt,cur.dur);
+ flash('Продолжить: '+cur.tt+(pendingResume>6?' — с '+fmt(pendingResume):''));
+ return true;
+}
+addEventListener('beforeunload',saveSession);
+setInterval(function(){if(playing())saveSession()},10000);
+$('s-resume').onchange=function(){S.resume=this.checked;saveS();if(!this.checked)sv('sess',null)};
+$('s-notify').onchange=function(){S.notify=this.checked;saveS()};
+$('s-taskbar').onchange=function(){S.taskbar=this.checked;saveS();taskbarPush()};
+// ---- F15: прогресс трека на иконке в панели задач ----
+function taskbarPush(){
+ if(!window.api||!window.api.taskbar)return;
+ var d=D(),c=T(),p=-1;
+ if(S.taskbar!==false&&playing()&&d>0)p=Math.min(1,c/d);
+ try{window.api.taskbar({progress:p,playing:playing()})}catch(e){}
+}
+setInterval(taskbarPush,1000);
+// ---- F16: уведомление при смене трека ----
+var lastNotify=0;
+function notifyTrack(t){
+ if(!t||S.notify===false)return;
+ if(!window.api||!window.api.notifyTrack)return;
+ if(document.hasFocus())return;                 // окно на виду — уведомление только мешает
+ var now=Date.now();
+ if(now-lastNotify<3000)return;                 // не спамим при быстром переключении
+ lastNotify=now;
+ try{window.api.notifyTrack({id:t.vid||'',title:t.tt||'',artist:t.art||'',thumb:t.th||t.img||''})}catch(e){}
+}
+// ---- F10: таймер сна с плавным затуханием ----
+var sleepAt=0,sleepT=null,sleepVol=null,sleepIdx=0;
+var SLEEP_STEPS=[15,30,60,120,0];
+function sleepLabel(){
+ if(!sleepAt)return 'выкл';
+ var left=Math.max(0,Math.round((sleepAt-Date.now())/1000));
+ return Math.floor(left/60)+':'+String(left%60).padStart(2,'0');
+}
+function sleepPaint(){var e=$('s-sleepv');if(e)e.textContent=sleepLabel()}
+function sleepStop(){
+ if(sleepT){clearInterval(sleepT);sleepT=null}
+ sleepAt=0;
+ if(sleepVol!=null){try{au.volume=sleepVol}catch(e){}sleepVol=null}
+ sleepPaint();
+}
+function sleepArm(min){
+ sleepStop();
+ if(!min){flash('Таймер сна выключен');return}
+ sleepAt=Date.now()+min*60000;
+ sleepVol=(+S.vol||70)/100;
+ sleepT=setInterval(function(){
+  var left=(sleepAt-Date.now())/1000;
+  sleepPaint();
+  if(left<=20&&left>0){try{au.volume=Math.max(0,sleepVol*(left/20))}catch(e){}}   // затухание
+  if(left<=0){
+   try{au.pause()}catch(e){}
+   if(mode==='yt'){try{yt.pauseVideo()}catch(e){}}
+   sleepStop();rpcPush(true);
+   flash('Таймер сна: воспроизведение остановлено');
+  }
+ },1000);
+ flash('Сон через '+min+' мин');
+}
+$('s-sleep').onclick=function(){
+ var v=SLEEP_STEPS[sleepIdx];
+ sleepIdx=(sleepIdx+1)%SLEEP_STEPS.length;
+ sleepArm(v);
+ this.textContent=SLEEP_STEPS[sleepIdx]?SLEEP_STEPS[sleepIdx]+' мин':'выкл';
+};
+sleepPaint();
+// ---- F6: экспорт и импорт библиотеки ----
+$('s-export').onclick=function(){
+ if(!window.api||!window.api.libraryExport){flash('Доступно только в приложении');return}
+ window.api.libraryExport({app:'MyPlayer',format:1,exportedAt:new Date().toISOString(),
+  fav:fav,pls:pls,hist:ld('hist',[]),views:ld('views',{}),settings:S}).then(function(r){
+  if(r&&r.ok)flash('Библиотека сохранена');
+  else if(r&&r.canceled)flash('Экспорт отменён');
+  else flash('Не удалось сохранить библиотеку');
+ }).catch(function(){flash('Не удалось сохранить библиотеку')});
+};
+$('s-import').onclick=function(){
+ if(!window.api||!window.api.libraryImport){flash('Доступно только в приложении');return}
+ window.api.libraryImport().then(function(r){
+  if(!r||!r.ok){if(!(r&&r.canceled))flash('Не удалось прочитать файл');return}
+  var d=r.data||{};
+  if(!Array.isArray(d.fav)&&!d.pls&&!Array.isArray(d.hist)){flash('Это не файл библиотеки MyPlayer');return}
+  if(!confirm('Заменить текущие избранное, плейлисты, историю и настройки данными из файла?'))return;
+  if(Array.isArray(d.fav))sv('fav',d.fav);
+  if(d.pls&&typeof d.pls==='object')sv('pls',d.pls);
+  if(Array.isArray(d.hist))sv('hist',d.hist);
+  if(d.views&&typeof d.views==='object')sv('views',d.views);
+  if(d.settings&&typeof d.settings==='object')sv('settings',Object.assign({},DEF,d.settings));
+  flash('Библиотека загружена — перезапускаю');
+  setTimeout(function(){location.reload()},900);
+ }).catch(function(){flash('Не удалось прочитать файл')});
+};
 // ---- Discord Rich Presence ----
 var lastRpc=0;
 function rpcPush(force){
@@ -494,12 +614,20 @@ $('pm').onclick=function(e){var b=e.target.closest('[data-n]');if(b)return toPl(
 $('pm').onkeydown=function(e){if(e.key==='Enter'&&e.target.id==='pmn'){var n=mkPl(e.target.value);if(n)toPl(n)}};
 // ---- воспроизведение: встроенный плеер / свой файл ----
 function meta(t,a){$('ti').textContent=t;$('ar').textContent=a;document.title=t+' — '+a;mediaMeta()}
-function T(){if(mode==='yt')return yt&&yt.getCurrentTime?yt.getCurrentTime():0;return au.currentTime||0}
-function D(){if(mode==='yt')return (yt&&yt.getDuration&&yt.getDuration())||(cur&&cur.dur)||0;return au.duration||0}
+function T(){
+ if(mode==='yt')return yt&&yt.getCurrentTime?yt.getCurrentTime():0;
+ if(!mode)return pendingResume||0;        // восстановленная сессия: показываем сохранённую позицию
+ return au.currentTime||0;
+}
+function D(){
+ if(mode==='yt')return (yt&&yt.getDuration&&yt.getDuration())||(cur&&cur.dur)||0;
+ if(!mode)return (cur&&cur.dur)||0;
+ return au.duration||0;
+}
 function playing(){if(mode==='yt')return ytS===1;return !au.paused&&!au.ended}
 function seek(t){t=Math.max(0,t);sess.skip=true;if(mode==='yt'){yt&&yt.seekTo&&yt.seekTo(t,true)}else au.currentTime=t;rpcPush(true)}
-function tog(){if(!$('sfl').hidden){retryStream();return}if(busy()){flash('Дождитесь загрузки потока');return}if(mode==='yt'){if(yt&&yt.getPlayerState)ytS===1?yt.pauseVideo():yt.playVideo()}else au.paused?au.play().catch(function(){}):au.pause();rpcPush(true)}
-function icon(){$('ppi').innerHTML=playing()?'<path d="M6 4h4v16H6zm8 0h4v16h-4z"/>':'<path d="M6 4l14 8-14 8z"/>';mediaUpdate()}
+function tog(){if(!$('sfl').hidden){retryStream();return}if(busy()){flash('Дождитесь загрузки потока');return}if(!mode&&cur){playQ(qi>=0?qi:0);return}if(mode==='yt'){if(yt&&yt.getPlayerState)ytS===1?yt.pauseVideo():yt.playVideo()}else au.paused?au.play().catch(function(){}):au.pause();rpcPush(true)}
+function icon(){$('ppi').innerHTML=playing()?'<path d="M6 4h4v16H6zm8 0h4v16h-4z"/>':'<path d="M6 4l14 8-14 8z"/>';mediaUpdate();try{taskbarPush()}catch(e){}}
 // ---- системный оверлей Windows и медиа-клавиши (mediaSession) ----
 function mediaMeta(){
  if(!navigator.mediaSession)return;
@@ -616,7 +744,7 @@ function playQ(i){
   if(yt&&yt.pauseVideo)yt.pauseVideo();
   setLoading(true,'Загружаю поток…');
   $('sfl').hidden=true;pendingKind='';armStall(my);
-  $('em').hidden=true;meta(t.tt,t.art);rpcPush(true);act=-1;offs=0;$('of').textContent='0';beatOff=0;favUI();viewsShow(t.vid);fireRender();bgset(t);getLyrics(t.art,t.tt,t.dur);applyRate();
+  $('em').hidden=true;meta(t.tt,t.art);rpcPush(true);act=-1;offs=0;$('of').textContent='0';beatOff=0;favUI();viewsShow(t.vid);fireRender();bgset(t);getLyrics(t.art,t.tt,t.dur);applyRate();saveSession();notifyTrack(t);
  if($('res').classList.contains('open'))panel();
  var bin=window.api&&window.api.ytAudio;
  if(!bin){startYT(t.vid);return}
@@ -646,7 +774,7 @@ function playQ(i){
  }).catch(function(){if(my!==audioSeq)return;pendingKind=pendingKind||'network';startYT(t.vid);armStall(my,STALL_AFTER_FAIL)})}
 function mk(){if(yt)return;yt=new YT.Player('yt',{width:'100%',height:'100%',videoId:pend,playerVars:{autoplay:1,controls:0,rel:0,modestbranding:1,playsinline:1,fs:0,iv_load_policy:3,origin:location.origin},events:{
  onReady:function(){yt.setVolume(+$('vol').value);applyRate();yt.playVideo()},
- onStateChange:function(e){ytS=e.data;icon();rpcPush(true);if(ytS===1)markStarted();if(ytS===0&&mode==='yt'){markDone();autoNext()}},
+ onStateChange:function(e){ytS=e.data;icon();rpcPush(true);if(ytS===1){markStarted();applyResume()}if(ytS===0&&mode==='yt'){markDone();autoNext()}},
  onError:function(){flash('Этот трек нельзя встроить, включаю следующий');setTimeout(nextQ,1000)}}})}
 function nextQ(){
  var ni=nextIndex();
@@ -679,8 +807,8 @@ function handle(fs){var a=null,l=null,v=null;$('sfl').hidden=true;clearTimeout(s
   au.src=URL.createObjectURL(a);act=-1;offs=0;au.onloadedmetadata=function(){if(!l)getLyrics(art,tt,au.duration,art?'':tt)};au.play().catch(function(){})}
  if(l)l.text().then(function(t){showL(parseLrc(t),false)})}
 addEventListener('dragover',function(e){e.preventDefault()});addEventListener('drop',function(e){e.preventDefault();handle(e.dataTransfer.files)});
-au.onplay=function(){icon();markStarted();rpcPush(true);applyRate();if(mode==='file'&&!ctx)try{ctx=new AudioContext();an=ctx.createAnalyser();an.fftSize=512;ctx.createMediaElementSource(au).connect(an);an.connect(ctx.destination);fd=new Uint8Array(an.frequencyBinCount)}catch(e){an=null}if(ctx&&ctx.state==='suspended')ctx.resume().catch(function(){})};
-au.onpause=function(){icon();rpcPush(true)};au.onseeking=function(){sess.skip=true};au.onended=function(){icon();markDone();if(mode!=='yt')autoNext()};
+au.onplay=function(){icon();markStarted();applyResume();rpcPush(true);applyRate();if(mode==='file'&&!ctx)try{ctx=new AudioContext();an=ctx.createAnalyser();an.fftSize=512;ctx.createMediaElementSource(au).connect(an);an.connect(ctx.destination);fd=new Uint8Array(an.frequencyBinCount)}catch(e){an=null}if(ctx&&ctx.state==='suspended')ctx.resume().catch(function(){})};
+au.onpause=function(){icon();rpcPush(true);saveSession()};au.onseeking=function(){sess.skip=true};au.onended=function(){icon();markDone();if(mode!=='yt')autoNext()};
 au.onerror=function(){console.log('[DEBUG] audio error code:',au.error&&au.error.code);if(mode==='yt-audio'&&cur&&cur.vid){flash('Поток не открылся, включаю встроенный плеер');startYT(cur.vid)}};
 document.addEventListener('pointerdown',function(){if(ctx&&ctx.state==='suspended')ctx.resume().catch(function(){})},{passive:true});
 // ---- текст (LRCLIB) ----
@@ -790,4 +918,5 @@ document.addEventListener('pointerdown',function(e){
 },{passive:true});
 histStat();
 favUI();fireRender();repaintModes();mediaSetup();mediaUpdate();
+restoreSession();
 })();
