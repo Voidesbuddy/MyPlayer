@@ -20,6 +20,7 @@ contextBridge.exposeInMainWorld('api',{
   notifyTrack:p=>ipcRenderer.invoke('notify-track',p),
   pickMusicFolder:()=>ipcRenderer.invoke('pick-music-folder'),
   scanMusicFolder:dir=>ipcRenderer.invoke('scan-music-folder',dir),
+  playlistImport:url=>ipcRenderer.invoke('playlist-import',url),
   onYtdlpProgress:cb=>ipcRenderer.on('ytdlp-progress',(e,p)=>{if(cb)cb(p)}),
   onMediaKey:cb=>{
     ipcRenderer.on('media-play-pause',()=>{if(cb)cb('play-pause')});

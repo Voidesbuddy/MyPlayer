@@ -583,7 +583,15 @@ function parseYT(j){var out=[],seen={};walk(j,function(it){var vid=(it.playlistI
 function search(v){if(!v)return;view='s';sMsg='Ищу…';Sr=[];panel();console.log('[DEBUG] search:',v);
   (window.api?window.api.ytSearch(v):Promise.reject()).then(function(j){console.log('[DEBUG] ytSearch result:',j?JSON.stringify(j).slice(0,200):'null');Sr=j?parseYT(j):[];console.log('[DEBUG] parsed tracks:',Sr.length);sMsg=Sr.length?'':'Ничего не найдено';panel()}).catch(function(e){console.log('[DEBUG] ytSearch error:',e);sMsg='Не удалось выполнить поиск. Проверьте интернет и попробуйте ещё раз.';panel()})}
 var tm;$('q').oninput=function(){clearTimeout(tm);var v=this.value.trim();if(v.length<2)return;tm=setTimeout(function(){search(v)},500)};
-$('q').onkeydown=function(e){if(e.key==='Escape')$('res').classList.remove('open');if(e.key==='Enter'){clearTimeout(tm);search(this.value.trim())}};
+$('q').onkeydown=function(e){
+ if(e.key==='Escape'){$('res').classList.remove('open');return}
+ if(e.key==='Enter'){
+  clearTimeout(tm);
+  var v=this.value.trim();
+  if(isPlaylistUrl(v)){importPlaylist(v);return}   // вставили ссылку на плейлист — импортируем
+  search(v);
+ }
+};
 $('q').onfocus=function(){panel()};$('libB').onclick=function(){view='f';openPl=null;panel()};
 // ---- панель: поиск / избранное / плейлисты ----
 function rows(a,src,rm){return a.map(function(t,i){return'<div class="it'+(cur&&cur.vid===t.vid?' cur':'')+'" data-s="'+src+'" data-i="'+i+'"><img src="'+esc(t.th||NOART)+'" alt=""><div><b>'+esc(t.tt)+'</b><span>'+esc(t.art)+(t.dur?' · '+fmt(t.dur):'')+'</span></div>'+(rm?'<u data-x="'+i+'" title="Убрать">✕</u>':'')+'</div>'}).join('')}
@@ -616,22 +624,58 @@ function qNextUp(i){
  if(view==='q')panel();
  flash('Следующим: '+(it&&it.tt||''));
 }
-function panel(){var r=$('res');r.classList.add('open');var h='<div class="tabs">'+[['s','Поиск'],['r','Для вас'],['f','♥ Избранное'],['p','Плейлисты'],['l','Файлы'],['q','Очередь']].map(function(x){return'<b data-v="'+x[0]+'" class="'+(view===x[0]?'on':'')+'">'+x[1]+'</b>'}).join('')+'</div>';
+function panel(){var r=$('res');r.classList.add('open');var h='<div class="tabs">'+[['s','Поиск','Поиск по каталогу'],['r','Волна','Для вас — подбор по звучанию'],['f','♥','Избранное'],['p','Списки','Плейлисты'],['l','Файлы','Локальные файлы'],['q','Очередь','Очередь воспроизведения']].map(function(x){return'<b data-v="'+x[0]+'" class="'+(view===x[0]?'on':'')+'" title="'+x[2]+'">'+x[1]+'</b>'}).join('')+'</div>';
  if(view==='s')h+=sMsg?'<div class="msg">'+sMsg+'</div>':rows(Sr,'s');
  else if(view==='r')h+='<div class="np"><button data-wave="1">Моя волна ▶</button><button data-rec="1">Обновить</button></div>'+(Recs.length?rows(Recs,'r'):'<div class="msg">'+esc(recMsg||'Слушайте треки — подберу похожие по звучанию')+'</div>');
  else if(view==='f')h+=fav.length?rows(fav,'f',1):'<div class="msg">Здесь будут любимые треки. Нажмите ☆ у играющего трека.</div>';
  else if(view==='l')h+='<div class="np"><button data-addfolder="1">Добавить папку</button>'+(LOC.length?'<button data-rescan="1">Обновить</button><button data-clearloc="1">Очистить</button>':'')+'</div>'+(LOC.length?rows(LOC,'l',1):'<div class="msg">Локальных файлов пока нет. Нажмите «Добавить папку» — приложение просканирует её и покажет треки здесь. Их можно добавлять в плейлисты и в избранное.</div>');
  else if(view==='q')h+=queueRows();
  else if(openPl&&pls[openPl])h+='<div class="it" data-back="1"><div><b>← Все плейлисты</b><span>'+esc(openPl)+' · '+pls[openPl].length+' тр.</span></div><u data-del="1">Удалить</u></div>'+(pls[openPl].length?rows(pls[openPl],'p',1):'<div class="msg">Плейлист пуст. Добавляйте треки кнопкой + у плеера.</div>');
- else h+=Object.keys(pls).map(function(n){return'<div class="it" data-p="'+esc(n)+'"><div><b>'+esc(n)+'</b><span>'+pls[n].length+' тр.</span></div></div>'}).join('')+'<div class="np"><input id="npn" placeholder="Новый плейлист" maxlength="40"><button id="npb">Создать</button></div>';
+ else h+=Object.keys(pls).map(function(n){return'<div class="it" data-p="'+esc(n)+'"><div><b>'+esc(n)+'</b><span>'+pls[n].length+' тр.</span></div></div>'}).join('')+'<div class="np"><input id="npn" placeholder="Новый плейлист" maxlength="40"><button id="npb">Создать</button></div>'+'<div class="np"><input id="npurl" placeholder="Ссылка на плейлист YouTube" autocomplete="off"><button id="npimp">Импорт</button></div>';
  r.innerHTML=h;}
 function mkPl(v){var n=(v||'').trim().slice(0,40);if(!n)return null;if(!pls[n])pls[n]=[];sv('pls',pls);return n}
-$('res').onkeydown=function(e){if(e.key==='Enter'&&e.target.id==='npn'){mkPl(e.target.value);panel()}};
+// ---- импорт плейлиста YouTube по ссылке ----
+function isPlaylistUrl(v){
+ v=String(v||'').trim();
+ if(!/^https?:\/\//i.test(v))return false;
+ if(!/youtube\.com|youtu\.be/i.test(v))return false;
+ return /[?&]list=/i.test(v)||/\/playlist/i.test(v);
+}
+function plErr(k){
+ if(k==='badurl')return 'Нужна ссылка на плейлист YouTube';
+ if(k==='nodlp')return 'Не удалось получить yt-dlp — проверьте интернет';
+ if(k==='region')return 'Плейлист недоступен в вашей стране — включите VPN';
+ if(k==='network')return 'Нет связи — проверьте интернет и VPN';
+ if(k==='timeout')return 'Сервис не ответил вовремя — попробуйте ещё раз';
+ if(k==='empty')return 'В плейлисте не нашлось треков';
+ return 'Не удалось прочитать плейлист — проверьте ссылку и VPN';
+}
+function importPlaylist(url){
+ if(!window.api||!window.api.playlistImport){flash('Импорт доступен только в приложении');return}
+ if(!isPlaylistUrl(url)){flash('Нужна ссылка на плейлист YouTube');return}
+ flash('Читаю плейлист…');
+ window.api.playlistImport(String(url).trim()).then(function(r){
+  if(!r||!r.ok){flash(plErr(r&&r.error));return}
+  var tracks=r.tracks||[];
+  if(!tracks.length){flash('В плейлисте не нашлось треков');return}
+  var name=String(r.title||'Плейлист YouTube').trim().slice(0,40)||'Плейлист YouTube';
+  if(pls[name]&&pls[name].length){var n=2;while(pls[name+' ('+n+')'])n++;name=name+' ('+n+')'}
+  pls[name]=tracks.map(function(t){return{vid:t.vid,tt:t.tt,art:t.art,th:t.th,img:t.img||t.th,dur:t.dur}});
+  sv('pls',pls);view='p';openPl=null;panel();
+  flash('Импортировано: '+tracks.length+' треков в «'+name+'»');
+ }).catch(function(){flash('Не удалось прочитать плейлист')});
+}
+$('res').onkeydown=function(e){
+ if(e.key!=='Enter')return;
+ if(e.target.id==='npn'){mkPl(e.target.value);panel();return}
+ if(e.target.id==='npurl'){importPlaylist(e.target.value);return}
+};
 $('res').onclick=function(e){var t=e.target,v=t.closest('[data-v]');
  if(v){view=v.dataset.v;openPl=null;if(view==='r'&&!Recs.length){recRefresh();return}panel();return}
  if(t.closest('[data-rec]')){recRefresh();return}
  if(t.closest('[data-wave]')){startWave();return}
  if(t.closest('#npb')){mkPl($('npn').value);panel();return}
+ if(t.closest('#npimp')){importPlaylist($('npurl')?$('npurl').value:'');return}
  if(t.closest('[data-del]')){delete pls[openPl];sv('pls',pls);openPl=null;panel();return}
  if(t.closest('[data-back]')){openPl=null;panel();return}
  if(t.closest('[data-addfolder]')){addFolder();return}

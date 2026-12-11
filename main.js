@@ -549,6 +549,48 @@ ipcMain.handle('scan-music-folder',(_,dir)=>{
     return {ok:true,folder:dir,files:files};
   }catch(e){return {ok:false,error:String((e&&e.message)||e).slice(0,200)}}
 });
+// ---- импорт плейлиста YouTube по ссылке (--flat-playlist: без скачивания) ----
+const PLAYLIST_LIMIT=300;
+ipcMain.handle('playlist-import',async(_,url)=>{
+  const u=String(url||'').trim();
+  if(!/^https?:\/\//i.test(u)||!/youtube\.com|youtu\.be/i.test(u))return {ok:false,error:'badurl'};
+  const bin=await ensureYtdlp();
+  if(!bin)return {ok:false,error:'nodlp'};
+  const tmp=pickTmp();
+  const env=Object.assign({},process.env,{TEMP:tmp,TMP:tmp,TMPDIR:tmp});
+  const t0=Date.now();
+  try{
+    const {stdout}=await execFileAsync(bin,[
+      '--flat-playlist','--dump-single-json','--no-warnings',
+      '-I','1:'+PLAYLIST_LIMIT, u
+    ],{maxBuffer:64*1024*1024,env:env,cwd:tmp,windowsHide:true,timeout:120000,killSignal:'SIGKILL'});
+    const j=JSON.parse(stdout.toString());
+    const entries=Array.isArray(j.entries)?j.entries:[];
+    const tracks=[],seen={};
+    for(const e of entries){
+      if(!e||!e.id)continue;
+      const vid=String(e.id);
+      if(!/^[A-Za-z0-9_-]{5,20}$/.test(vid)||seen[vid])continue;
+      seen[vid]=1;
+      const th='https://i.ytimg.com/vi/'+vid+'/mqdefault.jpg';
+      tracks.push({
+        vid:vid,
+        tt:String(e.title||vid).slice(0,200),
+        art:String(e.uploader||e.channel||e.artist||e.creator||'').slice(0,120),
+        dur:Math.round(Number(e.duration)||0),
+        th:th,img:th
+      });
+    }
+    log('playlist import: "'+String(j.title||'').slice(0,60)+'" -> '+tracks.length+' треков за '+(Date.now()-t0)+'ms');
+    if(!tracks.length)return {ok:false,error:'empty'};
+    return {ok:true,title:String(j.title||'').slice(0,120),count:tracks.length,tracks:tracks};
+  }catch(e){
+    const raw=String((e&&e.stderr)||(e&&e.message)||'');
+    const kind=classifyYtdlp(raw,!!(e&&(e.killed||e.signal)));
+    log('playlist import error kind='+kind+': '+raw.replace(/\s+/g,' ').slice(0,300));
+    return {ok:false,error:kind,detail:raw.replace(/\s+/g,' ').slice(0,240)};
+  }
+});
 
 function showWin(){
   if(!win)return;
