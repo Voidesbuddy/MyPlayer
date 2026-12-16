@@ -340,6 +340,7 @@ if(window.api&&window.api.onYtdlpProgress)window.api.onYtdlpProgress(function(p)
  var tx=$('ldt');
  if(tx&&loading&&p&&!p.done)tx.textContent='Первый запуск: скачиваю yt-dlp… '+(p.pct?p.pct+'%':((p.mb||0)+' МБ'));
  if(loading)armStall(audioSeq,(p&&p.done)?STALL_GIVE:45000,STALL_HINT);
+ if(loading)loadAt=Date.now();          // качается yt-dlp — не считаем это зависанием
 });
 // Медиа-клавиши из главного процесса (работают и когда окно не в фокусе)
 if(window.api&&window.api.onMediaKey)window.api.onMediaKey(function(k){
@@ -752,8 +753,10 @@ function mediaSetup(){
 }
 // ---- блокировка интерфейса на время загрузки потока ----
 function busy(){return loading}
+var loadAt=0;
 function setLoading(on,text){
   loading=!!on;
+  if(loading)loadAt=Date.now();
   document.body.classList.toggle('loading',loading);
   var ld=$('ld');if(ld)ld.hidden=!loading;
   var tx=$('ldt');if(tx&&text)tx.textContent=text;
@@ -761,6 +764,13 @@ function setLoading(on,text){
 }
 // ---- сторож загрузки: не ждём бесконечно ----
 var STALL_HINT=8000,STALL_GIVE=30000,STALL_AFTER_FAIL=9000;
+// Встроенный плеер живёт в iframe и может не ответить вовсе. Держим его отдельно
+// и коротко: если за 9 секунд не заиграл — снимаем блокировку, чтобы можно было
+// выбрать другой трек, не перезапуская приложение.
+var STALL_IFRAME=9000;
+// Абсолютный предел на любую загрузку: если какой-то путь потерял свой таймер,
+// интерфейс всё равно разблокируется.
+var LOAD_MAX=120000;
 function markStarted(){startedSeq=audioSeq;clearTimeout(stallT1);clearTimeout(stallT2);stallT1=stallT2=0}
 function armStall(my,giveMs,hintMs){
  clearTimeout(stallT1);clearTimeout(stallT2);stallT1=stallT2=0;
@@ -773,6 +783,13 @@ function armStall(my,giveMs,hintMs){
   streamFail(pendingKind||'slow');
  },giveMs||STALL_GIVE);
 }
+// Последняя линия обороны: если загрузка висит дольше LOAD_MAX, снимаем блокировку
+// независимо от того, какой путь её поставил.
+setInterval(function(){
+ if(!loading)return;
+ if(Date.now()-loadAt<LOAD_MAX)return;
+ streamFail(pendingKind||'slow');
+},1000);
 function cancelLoad(){
  clearTimeout(stallT1);clearTimeout(stallT2);stallT1=stallT2=0;
  audioSeq++;                       // отменяем все незавершённые колбэки загрузки
@@ -791,6 +808,7 @@ function streamFail(kind){
  else if(kind==='extract'){title='Не удалось разобрать поток';msg='Попробуйте встроенный плеер или обновите yt-dlp.'}
  else if(kind==='nodlp'){title='Не удалось получить yt-dlp';msg='Без него остаётся только встроенный плеер. Проверьте интернет и нажмите «Повторить».'}
  else if(kind==='file'){title='Файл не открылся';msg='Возможно, он перемещён, переименован или удалён с диска. Обновите папку в разделе «Файлы».'}
+ else if(kind==='iframe'){title='Встроенный плеер не загрузился';msg='Интерфейс разблокирован: выберите другой трек или нажмите «Повторить». Обычно помогает VPN или повторная попытка.'}
  else if(kind==='bot'){msg='Сервис считает соединение подозрительным. Выключите VPN или прокси и попробуйте снова.'}
  else if(kind==='network'){msg='Нет связи с сервисом. Проверьте интернет, выключите VPN или прокси и попробуйте снова.'}
  else if(kind==='timeout'){msg='Сервис не ответил вовремя. Выключите VPN или прокси и попробуйте снова.'}
@@ -817,15 +835,24 @@ $('sflretry').onclick=retryStream;
 $('sflif').onclick=tryIframe;
 function busyWait(){if(!loading)return false;flash('Дождитесь загрузки потока');return true}
 function startYT(vid){
+  var my=audioSeq;
   mode='yt';try{au.pause()}catch(e){}pend=vid;
   setLoading(true,'Загружаю встроенный плеер…');
+  // Сторож ставится здесь, а не у вызывающего: раньше пути без armStall
+  // оставляли интерфейс заблокированным навсегда.
+  armStall(my,STALL_IFRAME,5000);
   if(!window.YT){
     var s=document.createElement('script');s.src='https://www.youtube.com/iframe_api';
-    s.onerror=function(){setLoading(false);flash('Не удалось загрузить встроенный плеер')};
-    document.head.appendChild(s);window.onYouTubeIframeAPIReady=mk;return;
+    s.onerror=function(){if(my!==audioSeq)return;pendingKind='iframe';streamFail('iframe')};
+    document.head.appendChild(s);window.onYouTubeIframeAPIReady=function(){if(my!==audioSeq)return;mk()};return;
   }
   if(YT.Player){mk();return}
-  var n=0;(function tryMk(){if(yt)return;if(YT.Player){mk();return}if(n++<24)setTimeout(tryMk,250);else setLoading(false)})();
+  var n=0;(function tryMk(){
+    if(my!==audioSeq)return;
+    if(yt)return;
+    if(YT.Player){mk();return}
+    if(n++<24)setTimeout(tryMk,250);else{pendingKind='iframe';streamFail('iframe')}
+  })();
 }
 function playQ(i){
   if(busy()){flash('Дождитесь загрузки потока');return}
