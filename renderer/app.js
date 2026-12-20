@@ -1220,16 +1220,18 @@ function nyToggle(on){
 // режим включён по умолчанию; отключается галочкой в настройках
 if(S.ny!==false){S.ny=true;saveS();nyToggle(true)}else nyToggle(false);
 addEventListener('resize',nyGarland);
-// напоминание после обновления: режим можно выключить в настройках
+// напоминание после обновления: режим включён по умолчанию, выключить можно в настройках
 $('nypopOk').onclick=function(){$('nypop').hidden=true};
 $('nypopOff').onclick=function(){$('nypop').hidden=true;nyToggle(false);flash('Новогодний режим отключён — включить можно в настройках')};
 (function nyNotice(){
  if(!window.api||!window.api.updateInfo)return;
  window.api.updateInfo().then(function(i){
   var ver=(i&&i.version)||'';
-  if(!ver||S.ny===false)return;
-  if(ld('nyNotice','')===ver)return;
-  sv('nyNotice',ver);
+  if(!ver)return;
+  if(ld('nyVer','')===ver)return;      // в этой версии уже смотрели
+  sv('nyVer',ver);
+  // после обновления новогодний режим снова включён по умолчанию
+  S.ny=true;saveS();nyToggle(true);
   var p=$('nypop');if(p)p.hidden=false;
  }).catch(function(){});
 })();
