@@ -7,6 +7,19 @@
 <title>Мой плеер</title>
 <style>
 :root{--bg:#0b0a0c;--card:rgba(255,255,255,.09);--line:rgba(255,255,255,.08);--dim:rgba(255,255,255,.5);--red:#ff3b4e;--pulse:0;color-scheme:dark}
+/* новогодний режим: снежинки, гирлянда и тёплый акцент */
+body.newyear{--red:#ff5e3b;--fire:#ff9a3c;--ln-blur:6px}
+body.newyear #bgw{display:none}
+body.newyear #bg{background:radial-gradient(1200px 900px at 50% -10%,rgba(255,120,90,.18),transparent 60%),linear-gradient(180deg,#140e0c,#0b0a0c)}
+body.newyear .card{background:linear-gradient(160deg,rgba(255,255,255,.11),rgba(255,255,255,.06));border-color:rgba(255,150,100,.16)}
+body.newyear .ln.act{color:#ffe8d8;text-shadow:0 0 26px rgba(255,140,90,.45)}
+body.newyear .ln.past{color:rgba(255,232,216,.5)}
+body.newyear .search input::placeholder{color:rgba(255,255,255,.45)}
+#garland{position:fixed;top:0;left:0;right:0;height:28px;pointer-events:none;z-index:65;overflow:hidden}
+#garland i{position:absolute;top:8px;width:8px;height:8px;border-radius:50%;animation:glow 1.6s ease-in-out infinite alternate;box-shadow:0 0 10px 2px currentColor}
+@keyframes glow{from{opacity:.35;transform:scale(.8)}to{opacity:1;transform:scale(1.15)}}
+#ny{position:fixed;right:16px;top:12px;z-index:80;background:linear-gradient(135deg,#ff5e3b,#ffb13b);color:#140e0c;border:0;border-radius:12px;padding:5px 12px;font-size:12px;font-weight:700;cursor:pointer;box-shadow:0 4px 14px rgba(255,120,60,.4);transition:transform .2s}
+#ny:hover{transform:scale(1.06)}
 *{box-sizing:border-box;margin:0}
 [hidden]{display:none!important}
 html,body{height:100%}
@@ -206,7 +219,7 @@ body.no-cover #cvi{display:none}
 </style>
 </head>
 <body>
-<div id="bgw"><div id="bg"></div></div><div id="glow"></div><div id="tst"></div><canvas id="snow"></canvas>
+<div id="bgw"><div id="bg"></div></div><div id="glow"></div><div id="tst"></div><canvas id="snow"></canvas><div id="garland"></div><button id="ny" hidden>🎄</button>
 <div id="upd" hidden><span class="ui">⬆</span><div class="ut"><b id="updT">Доступно обновление</b><span id="updM">Скачиваю…</span></div><div class="up" id="updWrap"><i id="updBar"></i></div><button id="updGo" hidden>Перезапустить</button><button id="updX" class="ux" aria-label="Скрыть">✕</button></div>
 <main class="app" id="app">
  <section class="left">
@@ -259,6 +272,7 @@ body.no-cover #cvi{display:none}
   <div class="st-row"><span>История прослушивания</span><button id="s-clearhist" class="st-btn">Очистить</button></div>
   <div class="st-row"><span>Уведомление при смене трека</span><input type="checkbox" id="s-notify"></div>
   <div class="st-row"><span>Прогресс трека в панели задач</span><input type="checkbox" id="s-taskbar"></div>
+  <div class="st-row"><span>Новогодний режим</span><input type="checkbox" id="s-ny"></div>
   <div class="st-row"><span>Таймер сна <em id="s-sleepv" style="font-style:normal;color:var(--dim)">выкл</em></span><button id="s-sleep" class="st-btn">15 мин</button></div>
   <div class="st-row"><span>Продолжать с последнего трека</span><input type="checkbox" id="s-resume"></div>
   <div class="st-row"><span>Библиотека (избранное, плейлисты, история)</span><span style="display:flex;gap:6px"><button id="s-export" class="st-btn">Экспорт</button><button id="s-import" class="st-btn">Импорт</button></span></div>

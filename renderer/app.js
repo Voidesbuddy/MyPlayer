@@ -73,7 +73,7 @@ function clearLoc(){
  LOC=[];sv('local',[]);if(view==='l')panel();flash('Список локальных файлов очищен');
 }
 // ---- настройки ----
-var DEF={blur:5,size:100,vol:70,autoaccent:true,accent:'#ff3b4e',cover:true,fx:true,viz:true,snow:true,smooth:true,anim:true,next:true,tray:true,login:false,rec:true,autorec:true,rpc:true,rpccover:true,speed:1,preservePitch:false,views:true,shuffle:false,repeat:0,resume:true,notify:true,taskbar:true};
+var DEF={blur:5,size:100,vol:70,autoaccent:true,accent:'#ff3b4e',cover:true,fx:true,viz:true,snow:true,smooth:true,anim:true,next:true,tray:true,login:false,rec:true,autorec:true,rpc:true,rpccover:true,speed:1,preservePitch:false,views:true,shuffle:false,repeat:0,resume:true,notify:true,taskbar:true,ny:true};
 var S=Object.assign({},DEF,ld('settings',{}));
 if(!S.rpcMigrated){S.rpc=true;S.rpcMigrated=true;try{sv('settings',S)}catch(e){}}
 function saveS(){sv('settings',S)}
@@ -103,7 +103,7 @@ function fillS(){
  $('s-blur').value=S.blur;$('s-size').value=S.size;$('s-vol').value=S.vol;
  $('s-autoaccent').checked=!!S.autoaccent;$('s-accent').value=S.accent;
  $('s-cover').checked=!!S.cover;$('s-fx').checked=!!S.fx;$('s-viz').checked=!!S.viz;$('s-snow').checked=!!S.snow;
- $('s-smooth').checked=!!S.smooth;$('s-anim').checked=!!S.anim;$('s-next').checked=!!S.next;$('s-rec').checked=!!S.rec;$('s-views').checked=S.views!==false;$('s-autorec').checked=!!S.autorec;$('s-tray').checked=!!S.tray;$('s-login').checked=!!S.login;$('s-rpc').checked=!!S.rpc;$('s-rpccover').checked=S.rpccover!==false;$('s-speed').value=S.speed||1;$('s-pitch').checked=!!S.preservePitch;$('s-resume').checked=S.resume!==false;$('s-notify').checked=S.notify!==false;$('s-taskbar').checked=S.taskbar!==false;
+ $('s-smooth').checked=!!S.smooth;$('s-anim').checked=!!S.anim;$('s-next').checked=!!S.next;$('s-rec').checked=!!S.rec;$('s-views').checked=S.views!==false;$('s-autorec').checked=!!S.autorec;$('s-tray').checked=!!S.tray;$('s-login').checked=!!S.login;$('s-rpc').checked=!!S.rpc;$('s-rpccover').checked=S.rpccover!==false;$('s-speed').value=S.speed||1;$('s-pitch').checked=!!S.preservePitch;$('s-resume').checked=S.resume!==false;$('s-notify').checked=S.notify!==false;$('s-taskbar').checked=S.taskbar!==false;$('s-ny').checked=S.ny!==false;
  if(window.api&&window.api.updateInfo)window.api.updateInfo().then(function(i){var e=$('s-ver');if(e)e.textContent='v '+((i&&i.version)||'?')}).catch(function(){});
 }
 $('gear').onclick=function(){$('stg').hidden=false;fillS()};
@@ -161,6 +161,7 @@ setInterval(function(){if(playing())saveSession()},10000);
 $('s-resume').onchange=function(){S.resume=this.checked;saveS();if(!this.checked)sv('sess',null)};
 $('s-notify').onchange=function(){S.notify=this.checked;saveS()};
 $('s-taskbar').onchange=function(){S.taskbar=this.checked;saveS();taskbarPush()};
+$('s-ny').onchange=function(){nyToggle(this.checked)};
 // ---- F15: прогресс трека на иконке в панели задач ----
 function taskbarPush(){
  if(!window.api||!window.api.taskbar)return;
@@ -1104,4 +1105,31 @@ document.addEventListener('pointerdown',function(e){
 histStat();
 favUI();fireRender();repaintModes();mediaSetup();mediaUpdate();
 restoreSession();
+// ---- новогодний режим ----
+var NY=ld('ny',(()=>{var d=new Date();return d.getMonth()===11})());
+var nyColors=['#ff5e3b','#ffb13b','#ff3b4e','#ffd23b','#ff8a5c'];
+function nyGarland(){
+ var g=$('garland');if(!g)return;
+ if(!document.body.classList.contains('newyear')){g.innerHTML='';return}
+ g.innerHTML='';
+ var w=innerWidth,n=Math.ceil(w/46)+2;
+ for(var i=0;i<n;i++){
+  var l=document.createElement('i');
+  l.style.left=(Math.random()*w)+'px';
+  l.style.color=nyColors[i%nyColors.length];
+  l.style.animationDelay=((i*0.13)%1.6)+'s';
+  l.style.animationDuration=(1.2+Math.random()*.8)+'s';
+  g.appendChild(l);
+ }
+}
+function nyToggle(on){
+ S.ny=!!on;saveS();
+ document.body.classList.toggle('newyear',S.ny);
+ nyGarland();
+ var b=$('ny');if(b)b.hidden=false;
+ flash(S.ny?'Новогодний режим включён':'Обычный вид');
+ if(S.ny&&!S.snow){S.snow=true;saveS();document.body.classList.remove('no-snow')}
+}if($('ny'))$('ny').onclick=function(){nyToggle(!S.ny)};
+if(NY&&S.ny!==false){S.ny=true;saveS();nyToggle(true)}else nyToggle(false);
+addEventListener('resize',nyGarland);
 })();
