@@ -1107,29 +1107,117 @@ favUI();fireRender();repaintModes();mediaSetup();mediaUpdate();
 restoreSession();
 // ---- новогодний режим ----
 var NY=ld('ny',(()=>{var d=new Date();return d.getMonth()===11})());
-var nyColors=['#ff5e3b','#ffb13b','#ff3b4e','#ffd23b','#ff8a5c'];
+var nyColors=['#e63946','#ffb703','#2a9d8f','#f4a261','#e76f51','#ffd166'];
+var NYSVG='http://www.w3.org/2000/svg';
 function nyGarland(){
  var g=$('garland');if(!g)return;
  if(!document.body.classList.contains('newyear')){g.innerHTML='';return}
  g.innerHTML='';
- var w=innerWidth,n=Math.ceil(w/46)+2;
- for(var i=0;i<n;i++){
-  var l=document.createElement('i');
-  l.style.left=(Math.random()*w)+'px';
-  l.style.color=nyColors[i%nyColors.length];
-  l.style.animationDelay=((i*0.13)%1.6)+'s';
-  l.style.animationDuration=(1.2+Math.random()*.8)+'s';
-  g.appendChild(l);
+ var w=innerWidth,n=Math.max(14,Math.round(w/48)+1);
+ var pts=[],i;
+ for(i=0;i<n;i++){
+  var x=(i/(n-1))*w;
+  var y=11+6*Math.abs(Math.sin(i*1.9));
+  pts.push({x:x,y:y});
  }
+ var svg=document.createElementNS(NYSVG,'svg');svg.setAttribute('height','40');
+ var d='';
+ for(i=0;i<n-1;i++){
+  var a=pts[i],b=pts[i+1],mx=(a.x+b.x)/2,my=Math.max(a.y,b.y)+22;
+  d+='M'+a.x.toFixed(1)+' '+a.y.toFixed(1)+' Q'+mx.toFixed(1)+' '+my.toFixed(1)+' '+b.x.toFixed(1)+' '+b.y.toFixed(1)+' ';
+ }
+ var path=document.createElementNS(NYSVG,'path');path.setAttribute('d',d);
+ svg.appendChild(path);g.appendChild(svg);
+ for(i=0;i<n;i++){
+  var p=pts[i],el=document.createElement('i');
+  if(i%5===2){                              // шары висят между лампочками
+   el.className='o';
+   el.style.setProperty('--c',nyColors[(i*3)%nyColors.length]);
+   el.style.left=(p.x-10)+'px';el.style.top=(p.y+2)+'px';
+   el.style.animation='swing '+(2.4+(i%3)*.4)+'s ease-in-out infinite';
+   el.style.animationDelay=(-i*0.21)+'s';
+  }else{
+   el.style.color=nyColors[i%nyColors.length];
+   el.style.left=(p.x-7)+'px';el.style.top=(p.y-2)+'px';
+   el.style.animation='swing 2.6s ease-in-out infinite, glow 1.5s ease-in-out infinite alternate';
+   el.style.animationDelay='0s, '+((i*0.19)%1.5).toFixed(2)+'s';
+  }
+  g.appendChild(el);
+ }
+}
+// фоновая графика: боке, звёзды и крупный снег
+var NX=$('nyfx'),ncx=NX&&NX.getContext('2d'),nyOrbs=[],nyFlakes=[],nyStars=[];
+(function(){
+ var i,c=['#ffb703','#e63946','#2a9d8f','#ffd166','#f4a261','#fff3cf'];
+ for(i=0;i<26;i++)nyOrbs.push({x:Math.random(),y:Math.random(),r:.05+Math.random()*.11,
+  c:c[i%c.length],a:.10+Math.random()*.14,vx:(Math.random()-.5)*.00016,vy:-(.00006+Math.random()*.00014),
+  ph:Math.random()*6.28,sp:.4+Math.random()*.8});
+ for(i=0;i<46;i++)nyStars.push({x:Math.random(),y:Math.random()*.7,s:.6+Math.random()*1.1,ph:Math.random()*6.28,sp:.8+Math.random()*1.6});
+ for(i=0;i<80;i++)nyFlakes.push({x:Math.random(),y:Math.random(),r:.7+Math.random()*2.2,
+  vy:.00022+Math.random()*.0006,sw:Math.random()*6.28,sws:.4+Math.random()*1.1,a:.35+Math.random()*.55});
+})();
+function nyFxSize(){
+ if(!NX)return;
+ var dpr=window.devicePixelRatio||1;
+ NX.width=Math.floor(innerWidth*dpr);NX.height=Math.floor(innerHeight*dpr);
+ NX.style.width=innerWidth+'px';NX.style.height=innerHeight+'px';
+ if(ncx)ncx.setTransform(dpr,0,0,dpr,0,0);
+}
+nyFxSize();addEventListener('resize',nyFxSize);
+(function nyFx(ts){
+ requestAnimationFrame(nyFx);
+ if(!NX||!ncx)return;
+ var on=document.body.classList.contains('newyear');
+ if(!on){if(nyFx._on){ncx.clearRect(0,0,innerWidth,innerHeight);nyFx._on=false}return}
+ nyFx._on=true;
+ ts=ts||0;if(ts-(nyFx._t||0)<33||document.hidden)return;
+ var dt=Math.min(80,ts-(nyFx._t||0));nyFx._t=ts;
+ var W=innerWidth,H=innerHeight,t=ts/1000;
+ ncx.clearRect(0,0,W,H);
+ // боке
+ ncx.globalCompositeOperation='lighter';
+ for(var i=0;i<nyOrbs.length;i++){
+  var o=nyOrbs[i];o.x+=o.vx*dt;o.y+=o.vy*dt;
+  if(o.y<-.2){o.y=1.1;o.x=Math.random()}
+  if(o.x<-.2)o.x=1.2;if(o.x>1.2)o.x=-.2;
+  var rad=o.r*Math.max(W,H)*(1+Math.sin(t*o.sp+o.ph)*.12+pu*.25);
+  var al=o.a*(.75+.25*Math.sin(t*o.sp*1.3+o.ph))*(1+pu*.6);
+  var gx=o.x*W,gy=o.y*H;
+  var grad=ncx.createRadialGradient(gx,gy,0,gx,gy,rad);
+  grad.addColorStop(0,nyHexA(o.c,al));grad.addColorStop(.45,nyHexA(o.c,al*.45));grad.addColorStop(1,nyHexA(o.c,0));
+  ncx.fillStyle=grad;ncx.beginPath();ncx.arc(gx,gy,rad,0,7);ncx.fill();
+ }
+ // звёзды
+ ncx.globalCompositeOperation='source-over';
+ for(i=0;i<nyStars.length;i++){
+  var st=nyStars[i],sa=.25+.65*Math.abs(Math.sin(t*st.sp+st.ph));
+  ncx.fillStyle='rgba(255,244,214,'+sa.toFixed(3)+')';
+  ncx.beginPath();ncx.arc(st.x*W,st.y*H,st.s,0,7);ncx.fill();
+ }
+ // снег (уважает настройку «Снег на фоне»)
+ if(S.snow){
+  for(i=0;i<nyFlakes.length;i++){
+   var f=nyFlakes[i];f.y+=f.vy*dt*(1+pu*3);f.sw+=f.sws*dt*.001;
+   if(f.y>1.05){f.y=-.05;f.x=Math.random()}
+   var fx=f.x*W+Math.sin(f.sw)*18, fy=f.y*H;
+   ncx.fillStyle='rgba(240,248,255,'+Math.min(1,f.a+pu*.2).toFixed(3)+')';
+   ncx.beginPath();ncx.arc(fx,fy,f.r*(1+pu*.4),0,7);ncx.fill();
+  }
+ }
+})(0);
+function nyHexA(hex,a){
+ var n=parseInt(hex.slice(1),16);
+ return 'rgba('+((n>>16)&255)+','+((n>>8)&255)+','+(n&255)+','+Math.max(0,Math.min(1,a)).toFixed(3)+')';
 }
 function nyToggle(on){
  S.ny=!!on;saveS();
  document.body.classList.toggle('newyear',S.ny);
  nyGarland();
- var b=$('ny');if(b)b.hidden=false;
  flash(S.ny?'Новогодний режим включён':'Обычный вид');
  if(S.ny&&!S.snow){S.snow=true;saveS();document.body.classList.remove('no-snow')}
-}if($('ny'))$('ny').onclick=function(){nyToggle(!S.ny)};
+ // синхронизируем галочку в настройках, если она открыта
+ var cb=$('s-ny');if(cb)cb.checked=!!S.ny;
+}
 if(NY&&S.ny!==false){S.ny=true;saveS();nyToggle(true)}else nyToggle(false);
 addEventListener('resize',nyGarland);
 })();

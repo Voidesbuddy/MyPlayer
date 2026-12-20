@@ -7,19 +7,70 @@
 <title>Мой плеер</title>
 <style>
 :root{--bg:#0b0a0c;--card:rgba(255,255,255,.09);--line:rgba(255,255,255,.08);--dim:rgba(255,255,255,.5);--red:#ff3b4e;--pulse:0;color-scheme:dark}
-/* новогодний режим: снежинки, гирлянда и тёплый акцент */
-body.newyear{--red:#ff5e3b;--fire:#ff9a3c;--ln-blur:6px}
+/* новогодний режим */
+body.newyear{--red:#e63946;--fire:#ffb703;--ln-blur:4px;
+  background:
+   radial-gradient(900px 600px at 50% -12%,rgba(255,183,3,.16),transparent 60%),
+   radial-gradient(700px 520px at -5% 105%,rgba(230,57,70,.16),transparent 60%),
+   radial-gradient(700px 520px at 105% 105%,rgba(42,157,143,.14),transparent 60%),
+   linear-gradient(170deg,#140f0d 0%,#0a090b 55%,#0f0b09 100%)}
 body.newyear #bgw{display:none}
-body.newyear #bg{background:radial-gradient(1200px 900px at 50% -10%,rgba(255,120,90,.18),transparent 60%),linear-gradient(180deg,#140e0c,#0b0a0c)}
-body.newyear .card{background:linear-gradient(160deg,rgba(255,255,255,.11),rgba(255,255,255,.06));border-color:rgba(255,150,100,.16)}
-body.newyear .ln.act{color:#ffe8d8;text-shadow:0 0 26px rgba(255,140,90,.45)}
-body.newyear .ln.past{color:rgba(255,232,216,.5)}
-body.newyear .search input::placeholder{color:rgba(255,255,255,.45)}
-#garland{position:fixed;top:0;left:0;right:0;height:28px;pointer-events:none;z-index:65;overflow:hidden}
-#garland i{position:absolute;top:8px;width:8px;height:8px;border-radius:50%;animation:glow 1.6s ease-in-out infinite alternate;box-shadow:0 0 10px 2px currentColor}
-@keyframes glow{from{opacity:.35;transform:scale(.8)}to{opacity:1;transform:scale(1.15)}}
-#ny{position:fixed;right:16px;top:12px;z-index:80;background:linear-gradient(135deg,#ff5e3b,#ffb13b);color:#140e0c;border:0;border-radius:12px;padding:5px 12px;font-size:12px;font-weight:700;cursor:pointer;box-shadow:0 4px 14px rgba(255,120,60,.4);transition:transform .2s}
-#ny:hover{transform:scale(1.06)}
+body.newyear #snow{display:none}
+body.newyear #glow{background:
+  radial-gradient(800px 520px at 12% -5%,rgba(230,57,70,.20),transparent 62%),
+  radial-gradient(800px 520px at 88% -5%,rgba(255,183,3,.18),transparent 62%),
+  radial-gradient(700px 460px at 50% 112%,rgba(42,157,143,.16),transparent 65%)}
+#nyfx{position:fixed;inset:0;pointer-events:none;z-index:0}
+#nyvignette{position:fixed;inset:0;pointer-events:none;z-index:0;opacity:0;transition:opacity .5s;
+  background:
+   radial-gradient(125% 95% at 50% 50%,transparent 52%,rgba(0,0,0,.55) 100%),
+   radial-gradient(320px 220px at 0% 0%,rgba(210,235,255,.11),transparent 70%),
+   radial-gradient(320px 220px at 100% 0%,rgba(210,235,255,.09),transparent 70%),
+   radial-gradient(320px 220px at 0% 100%,rgba(210,235,255,.09),transparent 70%),
+   radial-gradient(320px 220px at 100% 100%,rgba(210,235,255,.11),transparent 70%)}
+body.newyear #nyvignette{opacity:1}
+body.newyear .card{
+  background:linear-gradient(155deg,rgba(255,255,255,.10),rgba(255,255,255,.035));
+  border-color:rgba(255,183,3,.20);
+  box-shadow:0 10px 34px rgba(0,0,0,.38),inset 0 1px 0 rgba(255,255,255,.07)}
+body.newyear .cover{border-color:rgba(255,183,3,.28);box-shadow:0 0 46px rgba(255,183,3,.10)}
+body.newyear .search{border:1px solid rgba(255,183,3,.22);box-shadow:0 0 0 4px rgba(255,183,3,.06)}
+body.newyear .search:focus-within{box-shadow:0 0 0 2px rgba(255,183,3,.30),0 10px 34px rgba(0,0,0,.4);border-color:rgba(255,183,3,.45)}
+body.newyear .tabs b.on{background:linear-gradient(135deg,rgba(255,183,3,.24),rgba(230,57,70,.18));box-shadow:inset 0 0 0 1px rgba(255,183,3,.38)}
+body.newyear .round.on{color:var(--fire);background:rgba(255,183,3,.18)}
+body.newyear .ic.on{background:linear-gradient(135deg,#ffd166,#ffb703);color:#241a00}
+body.newyear input[type=range]::-webkit-slider-thumb{background:var(--fire);box-shadow:0 0 9px rgba(255,183,3,.55)}
+body.newyear input[type=range]::-moz-range-thumb{background:var(--fire);box-shadow:0 0 9px rgba(255,183,3,.55)}
+body.newyear .bars i.r{background:linear-gradient(180deg,var(--fire),var(--red))}
+body.newyear .pill{background:linear-gradient(135deg,rgba(255,183,3,.35),rgba(230,57,70,.30))}
+body.newyear .pill.hot{background:linear-gradient(135deg,#ffb703,#e63946)}
+body.newyear .ln.act{
+  background:linear-gradient(90deg,#fff6dc 0%,#ffd166 38%,#fff 62%,#ffb703 100%);
+  -webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;
+  filter:drop-shadow(0 0 18px rgba(255,183,3,.50)) drop-shadow(0 0 42px rgba(230,57,70,.28));
+  animation:pop .5s}
+body.newyear .ln.past{color:rgba(255,255,255,.40)}
+/* гирлянда */
+#garland{position:fixed;top:0;left:0;right:0;height:70px;pointer-events:none;z-index:65;overflow:visible;opacity:0;transition:opacity .45s}
+body.newyear #garland{opacity:1}
+#garland svg{position:absolute;top:0;left:0;width:100%;height:40px;overflow:visible}
+#garland svg path{fill:none;stroke:rgba(150,150,160,.5);stroke-width:2;stroke-linecap:round}
+#garland i{position:absolute;top:0;width:14px;height:19px;border-radius:50% 50% 46% 46%;transform-origin:50% -2px;animation:swing 2.8s ease-in-out infinite}
+#garland i::before{content:'';position:absolute;top:-5px;left:50%;width:7px;height:6px;margin-left:-3.5px;border-radius:2px;background:linear-gradient(180deg,#a8a8b0,#4a4a52)}
+#garland i::after{content:'';position:absolute;inset:2px 2px 3px 2px;border-radius:50%;background:radial-gradient(circle at 35% 28%,rgba(255,255,255,.95),rgba(255,255,255,.25) 32%,transparent 55%);opacity:.75}
+#garland i.o{width:20px;height:20px;border-radius:50%;background:radial-gradient(circle at 32% 28%,rgba(255,255,255,.85),transparent 42%),linear-gradient(145deg,var(--c,#ffb703),#7a1c1c);box-shadow:0 0 12px rgba(255,183,3,.35)}
+#garland i.o::before{content:'';top:-6px;width:5px;height:8px;margin-left:-2.5px;background:rgba(180,180,190,.6);border-radius:2px}
+#garland i.o::after{content:'';inset:3px 3px 4px 3px;border-radius:50%;background:radial-gradient(circle at 35% 28%,rgba(255,255,255,.9),transparent 45%);opacity:.7}
+@keyframes swing{0%,100%{transform:rotate(-4deg)}50%{transform:rotate(4deg)}}
+@keyframes glow{from{opacity:.55;filter:brightness(.82) drop-shadow(0 0 4px currentColor)}to{opacity:1;filter:brightness(1.18) drop-shadow(0 0 11px currentColor)}}
+#nygreet{display:none;margin:2px 4px 0;text-align:center;animation:fadeIn .6s ease both}
+body.newyear #nygreet{display:block}
+#nygreet b{display:block;font-size:17px;font-weight:800;letter-spacing:.4px;
+  background:linear-gradient(90deg,#ffe9a8,#ffb703 35%,#fff3cf 50%,#ffb703 65%,#ffe9a8);
+  -webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;
+  background-size:220% 100%;animation:shimmer 4s linear infinite}
+#nygreet span{display:block;font-size:10px;letter-spacing:1.4px;text-transform:uppercase;color:rgba(255,255,255,.45);margin-top:1px}
+@keyframes shimmer{to{background-position:-220% 0}}
 *{box-sizing:border-box;margin:0}
 [hidden]{display:none!important}
 html,body{height:100%}
@@ -219,10 +270,11 @@ body.no-cover #cvi{display:none}
 </style>
 </head>
 <body>
-<div id="bgw"><div id="bg"></div></div><div id="glow"></div><div id="tst"></div><canvas id="snow"></canvas><div id="garland"></div><button id="ny" hidden>🎄</button>
+<div id="bgw"><div id="bg"></div></div><div id="glow"></div><div id="tst"></div><canvas id="snow"></canvas><canvas id="nyfx"></canvas><div id="nyvignette"></div><div id="garland"></div>
 <div id="upd" hidden><span class="ui">⬆</span><div class="ut"><b id="updT">Доступно обновление</b><span id="updM">Скачиваю…</span></div><div class="up" id="updWrap"><i id="updBar"></i></div><button id="updGo" hidden>Перезапустить</button><button id="updX" class="ux" aria-label="Скрыть">✕</button></div>
 <main class="app" id="app">
  <section class="left">
+  <div id="nygreet"><b>С Новым годом!</b><span>пусть музыка согревает</span></div>
   <div class="card search"><svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="rgba(255,255,255,.6)" stroke-width="2"><circle cx="8" cy="8" r="6"/><path d="M13 13l5 5"/></svg><input id="q" placeholder="Песня или исполнитель" autocomplete="off" aria-label="Поиск"><button id="fileB">Свой файл</button><button id="libB" aria-label="Библиотека">♥</button><button id="gear" aria-label="Настройки">⚙</button></div>
   <div class="card" id="res"></div>
   <div class="card cover" id="cv"><div id="cvi"></div><video id="cvv" muted loop playsinline></video><canvas id="cvfx"></canvas><div class="empty" id="em">Найдите песню в поиске</div><div id="ld" hidden><i></i><span id="ldt">Загружаю поток…</span></div><div id="sfl" hidden><div class="sb"><b id="sflt">Поток не загрузился</b><span id="sflm"></span><div class="sr"><button id="sflretry">Повторить</button><button id="sflif">Встроенный плеер</button></div></div></div><div id="yt"></div></div><canvas id="vis"></canvas>
