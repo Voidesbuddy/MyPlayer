@@ -8,27 +8,9 @@
 <style>
 :root{--bg:#0b0a0c;--card:rgba(255,255,255,.09);--line:rgba(255,255,255,.08);--dim:rgba(255,255,255,.5);--red:#ff3b4e;--pulse:0;color-scheme:dark}
 /* новогодний режим */
-body.newyear{--red:#e63946;--fire:#ffb703;--ln-blur:4px;
-  background:
-   radial-gradient(900px 600px at 50% -12%,rgba(255,183,3,.16),transparent 60%),
-   radial-gradient(700px 520px at -5% 105%,rgba(230,57,70,.16),transparent 60%),
-   radial-gradient(700px 520px at 105% 105%,rgba(42,157,143,.14),transparent 60%),
-   linear-gradient(170deg,#140f0d 0%,#0a090b 55%,#0f0b09 100%)}
-body.newyear #bgw{display:none}
+body.newyear{--red:#e63946;--fire:#ffb703;--ln-blur:4px}
 body.newyear #snow{display:none}
-body.newyear #glow{background:
-  radial-gradient(800px 520px at 12% -5%,rgba(230,57,70,.20),transparent 62%),
-  radial-gradient(800px 520px at 88% -5%,rgba(255,183,3,.18),transparent 62%),
-  radial-gradient(700px 460px at 50% 112%,rgba(42,157,143,.16),transparent 65%)}
 #nyfx{position:fixed;inset:0;pointer-events:none;z-index:0}
-#nyvignette{position:fixed;inset:0;pointer-events:none;z-index:0;opacity:0;transition:opacity .5s;
-  background:
-   radial-gradient(125% 95% at 50% 50%,transparent 52%,rgba(0,0,0,.55) 100%),
-   radial-gradient(320px 220px at 0% 0%,rgba(210,235,255,.11),transparent 70%),
-   radial-gradient(320px 220px at 100% 0%,rgba(210,235,255,.09),transparent 70%),
-   radial-gradient(320px 220px at 0% 100%,rgba(210,235,255,.09),transparent 70%),
-   radial-gradient(320px 220px at 100% 100%,rgba(210,235,255,.11),transparent 70%)}
-body.newyear #nyvignette{opacity:1}
 body.newyear .card{
   background:linear-gradient(155deg,rgba(255,255,255,.10),rgba(255,255,255,.035));
   border-color:rgba(255,183,3,.20);
@@ -63,14 +45,12 @@ body.newyear #garland{opacity:1}
 #garland i.o::after{content:'';inset:3px 3px 4px 3px;border-radius:50%;background:radial-gradient(circle at 35% 28%,rgba(255,255,255,.9),transparent 45%);opacity:.7}
 @keyframes swing{0%,100%{transform:rotate(-4deg)}50%{transform:rotate(4deg)}}
 @keyframes glow{from{opacity:.55;filter:brightness(.82) drop-shadow(0 0 4px currentColor)}to{opacity:1;filter:brightness(1.18) drop-shadow(0 0 11px currentColor)}}
-#nygreet{display:none;margin:2px 4px 0;text-align:center;animation:fadeIn .6s ease both}
-body.newyear #nygreet{display:block}
-#nygreet b{display:block;font-size:17px;font-weight:800;letter-spacing:.4px;
-  background:linear-gradient(90deg,#ffe9a8,#ffb703 35%,#fff3cf 50%,#ffb703 65%,#ffe9a8);
-  -webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;
-  background-size:220% 100%;animation:shimmer 4s linear infinite}
-#nygreet span{display:block;font-size:10px;letter-spacing:1.4px;text-transform:uppercase;color:rgba(255,255,255,.45);margin-top:1px}
-@keyframes shimmer{to{background-position:-220% 0}}
+/* окно-напоминание о новогоднем режиме */
+#nypop{position:fixed;left:50%;bottom:28px;transform:translateX(-50%);z-index:90;display:flex;align-items:center;gap:12px;padding:12px 16px;border-radius:16px;background:rgba(30,27,25,.97);border:1px solid rgba(255,183,3,.35);box-shadow:0 16px 44px rgba(0,0,0,.55);font-size:13px;color:#fff;max-width:min(560px,94vw);animation:updIn .35s cubic-bezier(.2,.7,.2,1) both}
+#nypop b{color:#ffd166}
+#nypop button{border:0;border-radius:10px;padding:6px 12px;font:inherit;font-size:12px;font-weight:600;cursor:pointer;white-space:nowrap}
+#nypop #nypopOff{background:linear-gradient(135deg,#ffd166,#ffb703);color:#241a00}
+#nypop #nypopOk{background:rgba(255,255,255,.14);color:#fff}
 *{box-sizing:border-box;margin:0}
 [hidden]{display:none!important}
 html,body{height:100%}
@@ -81,10 +61,11 @@ body{background:var(--bg);color:#fff;font-family:Inter,"SF Pro Display",-apple-s
 .left{display:flex;flex-direction:column;gap:12px;position:relative;max-height:100%;overflow:auto;scrollbar-width:none;padding:max(20px,env(safe-area-inset-top)) 0 20px}.left::-webkit-scrollbar{display:none}
 .card{background:var(--card);border:1px solid var(--line);border-radius:26px;backdrop-filter:blur(24px);-webkit-backdrop-filter:blur(24px)}
 .search{display:flex;align-items:center;gap:10px;padding:0 16px;height:46px;border-radius:23px}
+.searchwrap{position:relative;flex:none}
 .search input{flex:1;background:none;border:0;color:#fff;font:inherit;font-size:15px;outline:0;min-width:0}
 .search input::placeholder{color:var(--dim)}
 .search button{background:none;border:0;color:var(--dim);cursor:pointer;font-size:12px;white-space:nowrap}
-#res{position:absolute;top:56px;left:0;right:0;z-index:10;max-height:min(62vh,520px);overflow-y:auto;overflow-x:hidden;padding:0 8px 8px;display:none;background:rgba(28,26,30,.97);border:1px solid rgba(255,255,255,.1);border-radius:18px;box-shadow:0 20px 50px rgba(0,0,0,.55);backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px)}
+#res{position:absolute;top:calc(100% + 6px);left:0;right:0;z-index:10;max-height:min(62vh,520px);overflow-y:auto;overflow-x:hidden;padding:0 8px 8px;display:none;background:rgba(28,26,30,.97);border:1px solid rgba(255,255,255,.1);border-radius:18px;box-shadow:0 20px 50px rgba(0,0,0,.55);backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px)}
 #res.open{display:block}
 .it{display:flex;gap:12px;align-items:center;padding:8px;border-radius:16px;cursor:pointer}
 .it:hover,.it.cur{background:rgba(255,255,255,.1)}
@@ -270,13 +251,15 @@ body.no-cover #cvi{display:none}
 </style>
 </head>
 <body>
-<div id="bgw"><div id="bg"></div></div><div id="glow"></div><div id="tst"></div><canvas id="snow"></canvas><canvas id="nyfx"></canvas><div id="nyvignette"></div><div id="garland"></div>
+<div id="bgw"><div id="bg"></div></div><div id="glow"></div><div id="tst"></div><canvas id="snow"></canvas><canvas id="nyfx"></canvas><div id="garland"></div>
+<div id="nypop" hidden><span>🎄 <b>Новогодний режим</b> включён. Отключить можно в настройках.</span><button id="nypopOff">Отключить</button><button id="nypopOk">Ок</button></div>
 <div id="upd" hidden><span class="ui">⬆</span><div class="ut"><b id="updT">Доступно обновление</b><span id="updM">Скачиваю…</span></div><div class="up" id="updWrap"><i id="updBar"></i></div><button id="updGo" hidden>Перезапустить</button><button id="updX" class="ux" aria-label="Скрыть">✕</button></div>
 <main class="app" id="app">
  <section class="left">
-  <div id="nygreet"><b>С Новым годом!</b><span>пусть музыка согревает</span></div>
-  <div class="card search"><svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="rgba(255,255,255,.6)" stroke-width="2"><circle cx="8" cy="8" r="6"/><path d="M13 13l5 5"/></svg><input id="q" placeholder="Песня или исполнитель" autocomplete="off" aria-label="Поиск"><button id="fileB">Свой файл</button><button id="libB" aria-label="Библиотека">♥</button><button id="gear" aria-label="Настройки">⚙</button></div>
-  <div class="card" id="res"></div>
+  <div class="searchwrap">
+   <div class="card search"><svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="rgba(255,255,255,.6)" stroke-width="2"><circle cx="8" cy="8" r="6"/><path d="M13 13l5 5"/></svg><input id="q" placeholder="Песня или исполнитель" autocomplete="off" aria-label="Поиск"><button id="fileB">Свой файл</button><button id="libB" aria-label="Библиотека">♥</button><button id="gear" aria-label="Настройки">⚙</button></div>
+   <div class="card" id="res"></div>
+  </div>
   <div class="card cover" id="cv"><div id="cvi"></div><video id="cvv" muted loop playsinline></video><canvas id="cvfx"></canvas><div class="empty" id="em">Найдите песню в поиске</div><div id="ld" hidden><i></i><span id="ldt">Загружаю поток…</span></div><div id="sfl" hidden><div class="sb"><b id="sflt">Поток не загрузился</b><span id="sflm"></span><div class="sr"><button id="sflretry">Повторить</button><button id="sflif">Встроенный плеер</button></div></div></div><div id="yt"></div></div><canvas id="vis"></canvas>
   <div class="card player">
    <div class="row"><div><h1 id="ti">Ничего не играет</h1><div class="artist" id="ar">Введите запрос в поиске</div></div>

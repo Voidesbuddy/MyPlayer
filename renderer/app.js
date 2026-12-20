@@ -1106,7 +1106,6 @@ histStat();
 favUI();fireRender();repaintModes();mediaSetup();mediaUpdate();
 restoreSession();
 // ---- новогодний режим ----
-var NY=ld('ny',(()=>{var d=new Date();return d.getMonth()===11})());
 var nyColors=['#e63946','#ffb703','#2a9d8f','#f4a261','#e76f51','#ffd166'];
 var NYSVG='http://www.w3.org/2000/svg';
 function nyGarland(){
@@ -1218,6 +1217,20 @@ function nyToggle(on){
  // синхронизируем галочку в настройках, если она открыта
  var cb=$('s-ny');if(cb)cb.checked=!!S.ny;
 }
-if(NY&&S.ny!==false){S.ny=true;saveS();nyToggle(true)}else nyToggle(false);
+// режим включён по умолчанию; отключается галочкой в настройках
+if(S.ny!==false){S.ny=true;saveS();nyToggle(true)}else nyToggle(false);
 addEventListener('resize',nyGarland);
+// напоминание после обновления: режим можно выключить в настройках
+$('nypopOk').onclick=function(){$('nypop').hidden=true};
+$('nypopOff').onclick=function(){$('nypop').hidden=true;nyToggle(false);flash('Новогодний режим отключён — включить можно в настройках')};
+(function nyNotice(){
+ if(!window.api||!window.api.updateInfo)return;
+ window.api.updateInfo().then(function(i){
+  var ver=(i&&i.version)||'';
+  if(!ver||S.ny===false)return;
+  if(ld('nyNotice','')===ver)return;
+  sv('nyNotice',ver);
+  var p=$('nypop');if(p)p.hidden=false;
+ }).catch(function(){});
+})();
 })();
