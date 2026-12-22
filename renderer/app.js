@@ -28,7 +28,7 @@ function nextIndex(){
 }
 var bars=$('bars');for(var i=0;i<26;i++)bars.appendChild(document.createElement('i'));
 function esc(t){return String(t).replace(/[&<>"]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})}
-function fmt(s){s=Math.max(0,Math.floor(s||0));return Math.floor(s/60)+':'+String(s%60).padStart(2,'0')}
+function fmt(s){s=+s;if(!isFinite(s)||s<0)s=0;s=Math.floor(s);return Math.floor(s/60)+':'+String(s%60).padStart(2,'0')}
 function flash(m){var d=$('tst');d.textContent=m;d.style.opacity=1;d.style.transform='translateX(-50%) translateY(0)';clearTimeout(flash.t);flash.t=setTimeout(function(){d.style.opacity=0;d.style.transform='translateX(-50%) translateY(8px)'},2800)}
 function mini(t){return{vid:t.vid,tt:t.tt,art:t.art,img:t.img,th:t.th,dur:t.dur,p:t.p,loc:t.loc}}
 // ---- F12: локальные файлы ----
@@ -716,9 +716,14 @@ function T(){
  return au.currentTime||0;
 }
 function D(){
- if(mode==='yt')return (yt&&yt.getDuration&&yt.getDuration())||(cur&&cur.dur)||0;
- if(!mode)return (cur&&cur.dur)||0;
- return au.duration||0;
+ var d;
+ if(mode==='yt')d=(yt&&yt.getDuration&&yt.getDuration())||(cur&&cur.dur);
+ else if(!mode)d=cur&&cur.dur;
+ else{
+  d=au.duration;
+  if(!isFinite(d)||d<=0)d=cur&&cur.dur;
+ }
+ return isFinite(d)&&d>0?d:0;
 }
 function playing(){if(mode==='yt')return ytS===1;return !au.paused&&!au.ended}
 function seek(t){t=Math.max(0,t);sess.skip=true;if(mode==='yt'){yt&&yt.seekTo&&yt.seekTo(t,true)}else au.currentTime=t;rpcPush(true)}
@@ -873,7 +878,8 @@ function playQ(i){
  if(t.loc){
   mode='file';
   au.oncanplay=function(){if(my!==audioSeq)return;if(loading)setLoading(false)};
-  au.onloadedmetadata=function(){if(my!==audioSeq)return;if(!t.dur&&au.duration)t.dur=au.duration;rpcPush(true)};
+  au.onloadedmetadata=function(){if(my!==audioSeq)return;if(isFinite(au.duration)&&au.duration>0&&!t.dur)t.dur=au.duration;rpcPush(true)};
+  au.ondurationchange=function(){if(my!==audioSeq)return;if(isFinite(au.duration)&&au.duration>0&&Math.abs((t.dur||0)-au.duration)>0.5){t.dur=au.duration;if(cur===t)rpcPush(true)}};
   au.src='mplayer://local/?p='+encodeURIComponent(t.p);
   au.load();
   au.play().catch(function(){if(my!==audioSeq)return;streamFail('file')});
@@ -938,7 +944,7 @@ function handle(fs){var a=null,l=null,v=null;$('sfl').hidden=true;clearTimeout(s
  if(v){var cvv=$('cvv');cvv.src=URL.createObjectURL(v);cvv.classList.add('on');cvv.play().catch(function(){});flash('Видео-фон в квадрате включён')}
  if(a){var n=a.name.replace(/\.[^.]+$/,'').replace(/_/g,' '),p=n.split(' - '),art=p.length>1?p[0]:'',tt=p.length>1?p.slice(1).join(' - '):n;
   if(yt&&yt.pauseVideo)yt.pauseVideo();audioSeq++;lastSwitch=Date.now();mode='file';qi=-1;Q=[];cur={vid:'',tt:tt,art:art,dur:0};sessStart('');var e=$('em');e.hidden=false;e.style.backgroundImage='none';e.textContent='♪ '+tt;meta(tt,art||'Свой файл');favUI();viewsShow('');fireRender();bgset({th:'',tt:tt});beatOff=0;
-  au.src=URL.createObjectURL(a);act=-1;offs=offsGet(trackKey(cur));$('of').textContent=offs?offs.toFixed(0):'0';au.onloadedmetadata=function(){if(!l)getLyrics(art,tt,au.duration,art?'':tt)};au.play().catch(function(){})}
+  au.src=URL.createObjectURL(a);act=-1;offs=offsGet(trackKey(cur));$('of').textContent=offs?offs.toFixed(0):'0';au.onloadedmetadata=function(){if(!l&&isFinite(au.duration))getLyrics(art,tt,au.duration,art?'':tt);if(isFinite(au.duration)&&au.duration>0&&cur&&Math.abs((cur.dur||0)-au.duration)>0.5){cur.dur=au.duration;rpcPush(true)}};au.play().catch(function(){})}
  if(l)l.text().then(function(t){showL(parseLrc(t),false)})}
 addEventListener('dragover',function(e){e.preventDefault()});addEventListener('drop',function(e){e.preventDefault();handle(e.dataTransfer.files)});
 au.onplay=function(){icon();markStarted();applyResume();rpcPush(true);applyRate();if(mode==='file'&&!ctx)try{ctx=new AudioContext();an=ctx.createAnalyser();an.fftSize=512;ctx.createMediaElementSource(au).connect(an);an.connect(ctx.destination);fd=new Uint8Array(an.frequencyBinCount)}catch(e){an=null}if(ctx&&ctx.state==='suspended')ctx.resume().catch(function(){})};
@@ -1050,7 +1056,7 @@ var vc=$('vis'),vx=vc.getContext('2d'),NB=56,sm=[];for(var b=0;b<NB;b++)sm.push(
 var lb=[[0,'В рекомендациях'],[.38,'В топе'],[.8,'Топ-1']];
 function pick(a,p){var r=a[0][1];a.forEach(function(x){if(p>=x[0])r=x[1]});return r}
 function fmtN(n){return Math.round(n).toLocaleString('ru-RU').replace(/[\u00a0\u202f]/g,' ')}
-function frame(ts){ts=ts||0;var c=T(),d=D(),p=d?Math.min(1,c/d):0,pl=playing(),root=document.documentElement.style;
+function frame(ts){ts=ts||0;var c=T(),d=D(),p=d?Math.max(0,Math.min(1,c/d)):0,pl=playing(),root=document.documentElement.style;
  var w=Math.floor(vc.clientWidth*devicePixelRatio),h=Math.floor(vc.clientHeight*devicePixelRatio);
  if(vc.width!==w||vc.height!==h){vc.width=w;vc.height=h}
  var A=loopOn?an2:(mode==='file'&&pl?an:null),F=loopOn?fd2:fd,real=false,bass=0;

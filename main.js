@@ -1,6 +1,7 @@
 const {app,BrowserWindow,shell,session,desktopCapturer,ipcMain,Tray,Menu,nativeImage,dialog,globalShortcut,Notification,protocol,net}=require('electron');
 const http=require('http'),fs=require('fs'),path=require('path');
 const {pathToFileURL}=require('url');
+const {Readable}=require('stream');
 const {execFile}=require('child_process');
 const {promisify}=require('util');
 const execFileAsync=promisify(execFile);
@@ -686,14 +687,43 @@ if(singleLock){
 app.whenReady().then(()=>{
   log('app ready');
   // F12: отдаём файлы по mplayer://local/?p=<путь>
+  // Content-Length и Range обязательны: без них Chromium считает поток безразмерным
+  // и сообщает длительность Infinity, из-за чего полоса показывала «-Infinity:NaN».
   try{
+    const AUDIO_MIME={'.mp3':'audio/mpeg','.flac':'audio/flac','.m4a':'audio/mp4','.aac':'audio/aac','.ogg':'audio/ogg','.opus':'audio/ogg','.wav':'audio/wav','.wma':'audio/x-ms-wma','.aiff':'audio/aiff','.alac':'audio/mp4','.mp4':'audio/mp4','.webm':'audio/webm'};
     protocol.handle('mplayer',(req)=>{
       try{
         const u=new URL(req.url);
         const p=decodeURIComponent(u.searchParams.get('p')||'');
         if(!p||!AUDIO_RE.test(p))return new Response('forbidden',{status:403});
-        if(!fs.existsSync(p))return new Response('not found',{status:404});
-        return net.fetch(pathToFileURL(p).toString());
+        let st;
+        try{st=fs.statSync(p)}catch(e){return new Response('not found',{status:404})}
+        if(!st.isFile())return new Response('not found',{status:404});
+        const size=st.size;
+        const base={
+          'Content-Type':AUDIO_MIME[path.extname(p).toLowerCase()]||'application/octet-stream',
+          'Accept-Ranges':'bytes',
+          'Cache-Control':'no-store'};
+        const range=req.headers.get('range');
+        if(range){
+          const m=/^bytes=(\d*)-(\d*)$/.exec(String(range).trim());
+          if(m&&(m[1]||m[2])){
+            let start,end;
+            if(m[1]){start=parseInt(m[1],10);end=m[2]?parseInt(m[2],10):size-1}
+            else{start=Math.max(0,size-parseInt(m[2],10));end=size-1}
+            if(!isFinite(start)||start<0||start>=size||end<start)
+              return new Response(null,{status:416,headers:{'Content-Range':'bytes */'+size}});
+            if(end>=size)end=size-1;
+            return new Response(Readable.toWeb(fs.createReadStream(p,{start:start,end:end})),{
+              status:206,
+              headers:Object.assign({},base,{
+                'Content-Range':'bytes '+start+'-'+end+'/'+size,
+                'Content-Length':String(end-start+1)})});
+          }
+        }
+        return new Response(Readable.toWeb(fs.createReadStream(p)),{
+          status:200,
+          headers:Object.assign({},base,{'Content-Length':String(size)})});
       }catch(e){log('mplayer: '+(e&&e.message||e));return new Response('error',{status:500})}
     });
   }catch(e){log('protocol handle: '+(e&&e.message||e))}
